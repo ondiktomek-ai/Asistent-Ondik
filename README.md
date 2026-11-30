@@ -179,6 +179,25 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
 - Klikovi i Jarvisovi můžeš napsat nebo říct „pusť lofi na YouTube“, „najdi na Spotify Kabát“ –
   Ondik/Jarvis to otevře sám (nástroj `open_link`). Otevírat jde jen webové adresy (http/https).
 
+## Kasa – peníze, faktury, zákazníci
+
+- Kasa hlídá jen peníze **k okamžitému použití** (ne celý majetek) na dvou účtech: **👤 Osobní**
+  a **🏢 Firemní**. Panel se otevře rovnou kasou: nejdřív zadej, kolik teď máš, pak zapisuj
+  příjmy a výdaje. „Srovnat se skutečností“ zapíše rozdíl jako úpravu (⚖️), ať čísla sedí s bankou.
+- **Bublina Kasa** vpravo nahoře v informačním panelu ukazuje oba zůstatky a stav faktur.
+- **🧾 Faktury** (ty, které vystavuješ zákazníkům): *Nahrát fakturu* (PDF nebo fotka JPG/PNG) →
+  Claude (Opus 5.5, asi 1 Kč za fakturu) vyčte odběratele (název, IČO, DIČ, adresu, e-mail,
+  telefon), číslo, VS, data a částku → zkontroluješ a uložíš. Zákazník se sám založí, nebo
+  se přiřadí k existujícímu (podle IČO / názvu). Jde i *Zadat ručně*.
+- Hlídání splatnosti: *po splatnosti* (červeně), *splatná dnes / brzy* (do 3 dnů, žlutě),
+  *čeká* (modře). Po splatnosti a splatné dnes vyskočí upozornění a bublina nad robotem Kasou.
+- **✓ Zaplaceno** u faktury v Kč zapíše příjem na firemní účet; **↺ Čeká** ho zase odebere.
+  Faktury v cizí měně se do zůstatku nepočítají.
+- Kase můžeš i psát: „zapiš 250 Kč benzín, osobní“, „faktura 2026001 je zaplacená“,
+  „kolik mi kdo dluží?“. Ondik a Jarvis jí můžou zadat úkol.
+- Data jsou jen na tvém počítači: `data/kasa.json`, soubory faktur v `data/faktury/`.
+- Plán: faktury z e-mailu ve spolupráci s Pošťákem.
+
 ## Tým: spolupráce a společná paměť
 
 - **Ondik je šéf týmu.** Když požadavek potřebuje kolegu, zadá mu úkol (nástroj `ask_colleague`)

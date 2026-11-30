@@ -11,6 +11,8 @@ import {
   fetchResearchPoster,
   fetchResearchPosters,
   fetchStatus,
+  fetchKasa,
+  type KasaState,
   startGoogleAuth,
   type BitAlert,
   type BitReport,
@@ -221,11 +223,51 @@ export default function App() {
       })
       .catch(openPanel);
   }, []);
+  // --- Kasa: zůstatky a faktury (bublina v informačním panelu, hlídání splatností) ---
+  const [kasa, setKasa] = useState<KasaState | null>(null);
+  const reloadKasa = useCallback(
+    () =>
+      fetchKasa()
+        .then(setKasa)
+        .catch(() => {}),
+    [],
+  );
+  const kasaBusy = busy.has('kasa') || teamActive.some((t) => t.to === 'kasa');
+  useEffect(() => {
+    if (!serverOnline) return;
+    void reloadKasa();
+    const t = setInterval(() => void reloadKasa(), 60_000);
+    return () => clearInterval(t);
+    // po rozhovoru s Kasou (mohla něco zapsat) načíst znovu
+  }, [serverOnline, reloadKasa, kasaBusy]);
+  const kasaAlerts = useMemo(() => {
+    if (!kasa) return [];
+    const out: { id: string; text: string; detail: string }[] = [];
+    const overdue = kasa.faktury.filter((f) => f.hlidani === 'po_splatnosti');
+    const dueToday = kasa.faktury.filter((f) => f.hlidani === 'dnes');
+    if (overdue.length)
+      out.push({
+        // nová faktura po splatnosti = nové upozornění (i když staré bylo odložené)
+        id: `kasa-po-${overdue.map((f) => f.id).join('-')}`,
+        text: overdue.length === 1 ? `Faktura po splatnosti: ${overdue[0].zakaznik}` : `${overdue.length} faktury po splatnosti`,
+        detail: overdue.length === 1 ? `${overdue[0].castka.toLocaleString('cs-CZ')} ${overdue[0].mena === 'CZK' ? 'Kč' : overdue[0].mena} · ${-(overdue[0].dni ?? 0)} dní po splatnosti` : `${kasa.hlidani.poSplatnostiCastka.toLocaleString('cs-CZ')} Kč – klikni pro přehled`,
+      });
+    if (dueToday.length)
+      out.push({
+        id: `kasa-dnes-${kasa.dnes}-${dueToday.map((f) => f.id).join('-')}`,
+        text: dueToday.length === 1 ? `Dnes je splatná faktura: ${dueToday[0].zakaznik}` : `Dnes jsou splatné ${dueToday.length} faktury`,
+        detail: 'Klikni pro přehled faktur',
+      });
+    return out;
+  }, [kasa]);
+  const visibleKasaAlerts = kasaAlerts.filter((a) => !(snoozed[a.id] > Date.now()));
+
   const robotNotes = useMemo(() => {
     const notes: Record<string, string> = {};
     if (bitAlerts.length) notes.bit = bitAlerts[0].text;
+    if (kasaAlerts.length) notes.kasa = kasaAlerts[0].text;
     return notes;
-  }, [bitAlerts]);
+  }, [bitAlerts, kasaAlerts]);
 
   // --- Chronos: připomínky 10 minut před událostí ---
   const { reminders, dismiss, events } = useReminders(serverOnline && !!status?.google?.connected);
@@ -441,8 +483,20 @@ export default function App() {
           {research && <ResearchPosterView poster={research} onClose={() => setResearch(null)} />}
           <NewsBar newsroom={newsroom} serverOnline={serverOnline} onOpenEcho={() => setSelectedId('echo')} />
           {poster && !jarvisOpen && <DigestPoster digest={poster} onClose={closePoster} />}
-          {(reminders.length > 0 || visibleAlerts.length > 0) && (
+          {(reminders.length > 0 || visibleAlerts.length > 0 || visibleKasaAlerts.length > 0) && (
             <div className="reminders" role="status">
+              {visibleKasaAlerts.map((a) => (
+                <div key={a.id} className="reminder kasa-alert">
+                  <span className="reminder-icon">💰</span>
+                  <button className="reminder-body" onClick={() => setSelectedId('kasa')}>
+                    <strong>Kasa: {a.text}</strong>
+                    <span>{a.detail}</span>
+                  </button>
+                  <button className="reminder-close" onClick={() => snooze(a.id)} aria-label="Připomenout později" title="Připomenout za 6 hodin">
+                    ×
+                  </button>
+                </div>
+              ))}
               {visibleAlerts.map((a) => (
                 <div key={a.id} className="reminder bit-alert">
                   <span className="reminder-icon">🔧</span>
@@ -499,6 +553,7 @@ export default function App() {
           onCommand={serverOnline ? sendCommand : undefined}
           teamActive={teamActive}
           spend={spend}
+          kasa={kasa}
           onSelect={setSelectedId}
           onOpenPoster={() => openPoster()}
           onOpenResearch={openResearch}
@@ -520,6 +575,8 @@ export default function App() {
           researchRefresh={researchRefresh}
           command={selectedId === 'ondik' ? command : null}
           onCommandSent={() => setCommand(null)}
+          kasa={kasa}
+          reloadKasa={reloadKasa}
         />
       </main>
       {updating && (

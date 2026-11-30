@@ -27,6 +27,24 @@ import { addTile, deleteTile, listTiles, openOnPc, resetTiles, safeUrl } from '.
 import { createBriefing, voiceContext } from './jarvis.ts';
 import { activeTasks, addMemory, deleteMemory, listMemory, teamLog, type MemoryKind } from './team.ts';
 import { addIdea, deleteIdea, getReport, listIdeas, startMaintenance, updateIdea } from './bit.ts';
+import {
+  UPLOAD_MAX,
+  addCustomer,
+  addInvoice,
+  addPohyb,
+  deleteCustomer,
+  deleteInvoice,
+  deletePohyb,
+  discardUpload,
+  invoiceFile,
+  kasaView,
+  readInvoice,
+  saveUpload,
+  setBalance,
+  updateCustomer,
+  updateInvoice,
+  uploadTypeOk,
+} from './kasa.ts';
 
 const PORT = Number(process.env.PORT ?? 8787);
 const PASSWORD = process.env.OFFICE_PASSWORD ?? '';
@@ -102,6 +120,68 @@ function errorMessage(err: unknown): string {
   if (err instanceof Anthropic.APIConnectionError) return 'Nepodařilo se spojit s Claude API. Je počítač online?';
   if (err instanceof Anthropic.APIError) return `Chyba Claude API (${err.status}).`;
   return err instanceof Error ? err.message : 'Neznámá chyba.';
+}
+
+/** Kasa: /api/kasa… (chyby převádí volající na 400 s textem pro uživatele). */
+async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const p = url.pathname;
+  const m = req.method ?? 'GET';
+  const body = async () => (await readBody(req)) as Record<string, unknown>;
+  if (p === '/api/kasa' && m === 'GET') return json(res, 200, await kasaView());
+  if (p === '/api/kasa/pohyby' && m === 'POST') return json(res, 200, await addPohyb(await body()));
+  if (p === '/api/kasa/zustatek' && m === 'POST') return json(res, 200, { pohyb: await setBalance(await body()) });
+  if (p === '/api/kasa/zakaznici' && m === 'POST') return json(res, 200, await addCustomer(await body()));
+  if (p === '/api/kasa/faktury' && m === 'POST') return json(res, 200, await addInvoice(await body()));
+
+  // nahrání faktury (PDF/obrázek) → Claude z ní vyčte návrh, který uživatel zkontroluje
+  if (p === '/api/kasa/nahrat' && m === 'PUT') {
+    const type = String(req.headers['content-type'] ?? '').split(';')[0].trim();
+    if (!uploadTypeOk(type)) throw new Error('Nahraj fakturu jako PDF nebo obrázek (JPG, PNG). Fotky z iPhonu (HEIC) ulož nejdřív jako JPG.');
+    const chunks: Buffer[] = [];
+    let size = 0;
+    for await (const chunk of req) {
+      size += (chunk as Buffer).length;
+      if (size > UPLOAD_MAX) throw new Error('Soubor je moc velký (nejvýš 15 MB).');
+      chunks.push(chunk as Buffer);
+    }
+    if (!size) throw new Error('Prázdný soubor.');
+    const soubor = await saveUpload(Buffer.concat(chunks), type, url.searchParams.get('name') ?? '');
+    if (!apiKeyConfigured()) return json(res, 200, { soubor, navrh: null, chyba: 'Chybí ANTHROPIC_API_KEY – údaje vyplň ručně.' });
+    try {
+      return json(res, 200, { soubor, navrh: await readInvoice(soubor) });
+    } catch (err) {
+      console.warn('[kasa] faktura se nepřečetla:', err instanceof Error ? err.message : err);
+      return json(res, 200, { soubor, navrh: null, chyba: `Fakturu se nepodařilo přečíst (${errorMessage(err)}) – vyplň údaje ručně.` });
+    }
+  }
+  if (p === '/api/kasa/nahrat' && m === 'DELETE') {
+    await discardUpload(url.searchParams.get('file') ?? '');
+    return json(res, 200, { ok: true });
+  }
+
+  const id = p.match(/^\/api\/kasa\/(pohyby|faktury|zakaznici)\/([a-f0-9]{8})(\/soubor)?$/);
+  if (!id) return json(res, 404, { error: 'Neznámá adresa.' });
+  const [, kind, key, file] = id;
+  if (kind === 'faktury' && file && m === 'GET') {
+    const { data, soubor } = await invoiceFile(key);
+    res.writeHead(200, {
+      'Content-Type': soubor.type,
+      'Content-Length': data.length,
+      'Content-Disposition': `inline; filename*=UTF-8''${encodeURIComponent(soubor.name)}`,
+      'Cache-Control': 'no-store',
+    });
+    return res.end(data);
+  }
+  if (file) return json(res, 404, { error: 'Neznámá adresa.' });
+  if (m === 'DELETE') {
+    if (kind === 'pohyby') await deletePohyb(key);
+    else if (kind === 'faktury') await deleteInvoice(key);
+    else await deleteCustomer(key);
+    return json(res, 200, { ok: true });
+  }
+  if (m === 'PATCH' && kind === 'faktury') return json(res, 200, await updateInvoice(key, await body()));
+  if (m === 'PATCH' && kind === 'zakaznici') return json(res, 200, await updateCustomer(key, await body()));
+  return json(res, 405, { error: 'Tohle tu nejde.' });
 }
 
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
@@ -273,6 +353,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     } catch (err) {
       console.error('[jarvis]', err);
       return json(res, 500, { error: errorMessage(err) });
+    }
+  }
+
+  // --- Kasa: účty, faktury, zákazníci ---
+  if (url.pathname.startsWith('/api/kasa')) {
+    try {
+      return await handleKasa(req, res, url);
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
     }
   }
 

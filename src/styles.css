@@ -4861,3 +4861,656 @@ button {
     min-height: 34vh;
   }
 }
+
+/* =====================================================================
+   KASA – účty, faktury, zákazníci
+   ===================================================================== */
+.kasa {
+  --plus: #4fd18b;
+  --minus: #ff7a7a;
+  --warn: #f5b83d;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kasa .plus {
+  color: var(--plus);
+}
+
+.kasa .minus {
+  color: var(--minus);
+}
+
+.kasa .error {
+  margin: 0;
+  padding: 7px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  color: #ffb4b4;
+  background: #3a1a1f;
+  border: 1px solid #6b2a33;
+}
+
+.kasa h3 {
+  margin: 4px 0 8px;
+}
+
+.kasa-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+
+.kasa-tabs button {
+  flex: 1 1 auto;
+  min-width: 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  padding: 6px 3px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.kasa-tabs button.active {
+  background: color-mix(in srgb, var(--accent) 16%, var(--bg-2));
+  color: var(--text);
+}
+
+.kasa-badge {
+  min-width: 18px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--warn);
+  color: #201500;
+  font-size: 11px;
+  line-height: 18px;
+}
+
+.kasa-badge.bad {
+  background: #ff5f6d;
+  color: #fff;
+}
+
+/* zůstatek */
+.kasa-balance {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, var(--accent) 28%, transparent), transparent 65%),
+    var(--bg-2);
+}
+
+.kasa-balance small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kasa-balance strong {
+  font-size: 30px;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.5px;
+}
+
+.kasa-balance.neg strong {
+  color: var(--minus);
+}
+
+.kasa-balance span {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.kasa-link {
+  margin-top: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: color-mix(in srgb, var(--accent) 80%, white);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.kasa-link:hover {
+  text-decoration: underline;
+}
+
+/* formuláře */
+.kasa-form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.kasa-form input,
+.kasa-form select,
+.kasa-search {
+  width: 100%;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: inherit;
+  font: inherit;
+  font-size: 14px;
+}
+
+.kasa-form input:focus,
+.kasa-form select:focus,
+.kasa-search:focus {
+  outline: none;
+  border-color: var(--accent);
+}
+
+.kasa-form label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kasa-form > button,
+.kasa-primary {
+  padding: 9px 14px;
+  border-radius: 9px;
+  border: 0;
+  background: var(--accent);
+  color: #06210f;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kasa-form > button.minus {
+  background: #e8505b;
+  color: #fff;
+}
+
+.kasa-form > button.plus {
+  background: #34c47c;
+  color: #06210f;
+}
+
+.kasa-form button:disabled,
+.kasa-actions button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.kasa-fix {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.kasa-row {
+  display: flex;
+  gap: 8px;
+}
+
+.kasa-row .kasa-amount {
+  flex: 1;
+  font-size: 17px;
+  font-weight: 700;
+}
+
+.kasa-row input[type='date'] {
+  width: auto;
+  flex: none;
+}
+
+.kasa-seg {
+  display: flex;
+  padding: 3px;
+  gap: 3px;
+  border-radius: 9px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.kasa-seg button {
+  flex: 1;
+  padding: 6px;
+  border: 0;
+  border-radius: 7px;
+  background: transparent;
+  color: var(--muted);
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.kasa-seg button.on.minus {
+  background: color-mix(in srgb, #e8505b 22%, transparent);
+  color: var(--minus);
+}
+
+.kasa-seg button.on.plus {
+  background: color-mix(in srgb, #34c47c 22%, transparent);
+  color: var(--plus);
+}
+
+/* seznam pohybů */
+.kasa-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+.kasa-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 2px;
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 70%, transparent);
+  font-size: 13.5px;
+}
+
+.kasa-list li.muted {
+  opacity: 0.65;
+}
+
+.kasa-date {
+  flex: none;
+  width: 78px;
+  color: var(--muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kasa-desc {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.kasa-list b {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.kasa-x {
+  flex: none;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border-radius: 50%;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  line-height: 1;
+}
+
+.kasa-x:hover {
+  border-color: #e8505b;
+  color: #ff8a8a;
+}
+
+/* faktury */
+.kasa-summary {
+  display: flex;
+  gap: 8px;
+}
+
+.kasa-summary span {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.kasa-summary span.bad {
+  border-color: #ff5f6d;
+  background: color-mix(in srgb, #ff5f6d 12%, var(--bg-2));
+}
+
+.kasa-summary small {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.kasa-summary strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kasa-actions {
+  display: flex;
+  gap: 8px;
+  flex-wrap: wrap;
+  align-items: center;
+}
+
+.kasa-actions button:not(.kasa-primary) {
+  padding: 8px 12px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+  color: var(--text);
+  cursor: pointer;
+}
+
+.kasa-actions .kasa-search {
+  flex: 1;
+  width: auto;
+}
+
+.kasa-filter {
+  display: flex;
+  gap: 6px;
+}
+
+.kasa-filter button {
+  padding: 4px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.kasa-filter button.active {
+  border-color: var(--accent);
+  color: var(--text);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.kasa-cards {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kasa-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 11px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  border-left: 4px solid var(--line);
+  background: var(--bg-2);
+}
+
+.kasa-card.bad {
+  border-left-color: #ff5f6d;
+}
+
+.kasa-card.warn {
+  border-left-color: var(--warn);
+}
+
+.kasa-card.wait {
+  border-left-color: #4f8ef7;
+}
+
+.kasa-card.ok {
+  border-left-color: #34c47c;
+  opacity: 0.85;
+}
+
+.kasa-card.off {
+  opacity: 0.55;
+}
+
+.kasa-card-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+  align-items: baseline;
+}
+
+.kasa-card-top strong {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.kasa-card-top b {
+  flex: none;
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kasa-card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kasa-card-meta a {
+  color: color-mix(in srgb, var(--accent) 80%, white);
+  text-decoration: none;
+}
+
+.kasa-card-desc {
+  font-size: 12.5px;
+  color: #c3cbe0;
+}
+
+.kasa-card-foot {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px 8px;
+  margin-top: 2px;
+}
+
+.kasa-card-btns {
+  margin-left: auto;
+}
+
+.kasa-state {
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.kasa-state.bad {
+  color: #ff7a85;
+}
+
+.kasa-state.warn {
+  color: var(--warn);
+}
+
+.kasa-state.wait {
+  color: #8fb4ff;
+}
+
+.kasa-state.ok {
+  color: var(--plus);
+}
+
+.kasa-state.off {
+  color: var(--muted);
+}
+
+.kasa-card-btns {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+
+.kasa-card-btns button:not(.kasa-x) {
+  white-space: nowrap;
+  padding: 5px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--text);
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.kasa-card-btns .kasa-pay {
+  border-color: #34c47c;
+  background: color-mix(in srgb, #34c47c 18%, transparent);
+  color: var(--plus);
+  font-weight: 700;
+}
+
+.kasa-note {
+  margin: 0;
+  font-size: 12px;
+}
+
+.kasa-invoice-form h3 {
+  margin: 0;
+}
+
+.kasa-invoice-form .hint {
+  margin: 0;
+}
+
+.kasa-form fieldset {
+  margin: 0;
+  padding: 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.kasa-form legend {
+  padding: 0 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--text);
+}
+
+.kasa-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.kasa-grid .wide {
+  grid-column: 1 / -1;
+}
+
+.kasa-grid label.missing input {
+  border-color: var(--warn);
+}
+
+.kasa-form .kasa-check {
+  flex-direction: row;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  color: var(--text);
+}
+
+.kasa-form .kasa-check input {
+  width: auto;
+}
+
+.kasa-customers .kasa-card .kasa-form {
+  padding: 0;
+  border: 0;
+  background: none;
+}
+
+/* bublina v informačním panelu */
+.info-kasa {
+  width: 100%;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 14px;
+  padding: 10px 12px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, #34c47c 45%, transparent);
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, #34c47c 22%, transparent), transparent 70%),
+    var(--bg-2);
+  color: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.info-kasa:hover {
+  border-color: #34c47c;
+}
+
+.info-kasa-acc {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+}
+
+.info-kasa-acc small {
+  font-size: 10.5px;
+  color: var(--muted);
+}
+
+.info-kasa-acc strong {
+  font-size: 16px;
+  font-variant-numeric: tabular-nums;
+}
+
+.info-kasa-acc strong.neg {
+  color: #ff7a7a;
+}
+
+.info-kasa-inv {
+  flex-basis: 100%;
+  font-size: 12px;
+  color: #8fb4ff;
+}
+
+.info-kasa-inv.warn {
+  color: #f5b83d;
+}
+
+.info-kasa-inv.bad {
+  color: #ff7a85;
+  font-weight: 700;
+}
+
+.info-kasa-empty {
+  font-size: 12.5px;
+  color: #b9f0d2;
+}
+
+/* upozornění na faktury */
+.kasa-alert {
+  background: #10281b;
+  border-color: #34c47c;
+}
+
+.kasa-alert .reminder-body span {
+  color: #a6edc6;
+}

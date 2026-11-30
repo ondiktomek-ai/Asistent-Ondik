@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import type { BitReport, CalEvent, Digest, SpendSummary, TeamTask } from '../api';
+import type { BitReport, CalEvent, Digest, KasaState, SpendSummary, TeamTask } from '../api';
 import type { Newsroom } from '../hooks/useNewsroom';
 import { AGENT_BY_ID } from '../world/agents';
 import { deg, hhmm, pragueMs } from '../format';
@@ -28,6 +28,8 @@ interface InfoPanelProps {
   teamActive: TeamTask[];
   /** Odhad útraty za Claude API. */
   spend: SpendSummary | null;
+  /** Kasa: zůstatky a faktury. */
+  kasa: KasaState | null;
   /** Rychlé zadání úkolu týmu (Ondikovi). */
   onCommand?: (text: string) => void;
   onSelect: (id: string) => void;
@@ -106,6 +108,8 @@ export function InfoPanel(p: InfoPanelProps) {
       )}
 
       <div className="info-body">
+        {p.serverOnline && p.kasa && <KasaBubble kasa={p.kasa} onOpen={() => p.onSelect('kasa')} />}
+
         <section>
           <h3>Právě teď</h3>
           {now.length ? (
@@ -204,6 +208,46 @@ export function InfoPanel(p: InfoPanelProps) {
 }
 
 const czk = (v: number) => `${v < 10 ? v.toFixed(2).replace('.', ',') : Math.round(v)} Kč`;
+const kc0 = (v: number) => `${Math.round(v).toLocaleString('cs-CZ')} Kč`;
+
+/** Bublina Kasy: kolik je k použití na osobním a firemním účtu a jak jsou na tom faktury. */
+function KasaBubble({ kasa, onOpen }: { kasa: KasaState; onOpen: () => void }) {
+  const h = kasa.hlidani;
+  const [osobni, firemni] = kasa.ucty;
+  const nothingYet = !kasa.pohyby.length && !kasa.faktury.length;
+  return (
+    <section>
+      <h3>Kasa</h3>
+      <button className="info-kasa" onClick={onOpen} title="Peníze k okamžitému použití – klikni pro Kasu">
+        {nothingYet ? (
+          <span className="info-kasa-empty">💰 Zadej, kolik máš k použití – osobně i na firmě</span>
+        ) : (
+          <>
+            <span className="info-kasa-acc">
+              <small>👤 osobní</small>
+              <strong className={osobni.zustatek < 0 ? 'neg' : ''}>{kc0(osobni.zustatek)}</strong>
+            </span>
+            <span className="info-kasa-acc">
+              <small>🏢 firemní</small>
+              <strong className={firemni.zustatek < 0 ? 'neg' : ''}>{kc0(firemni.zustatek)}</strong>
+            </span>
+            {h.ceka > 0 && (
+              <span className={`info-kasa-inv ${h.poSplatnosti ? 'bad' : h.brzy ? 'warn' : ''}`}>
+                🧾{' '}
+                {h.poSplatnosti
+                  ? `${h.poSplatnosti}× po splatnosti (${kc0(h.poSplatnostiCastka)})`
+                  : h.brzy
+                    ? `${h.brzy}× brzy splatná`
+                    : `čeká ${h.ceka}× (${kc0(h.cekaCastka)})`}
+                {h.poSplatnosti > 0 && h.ceka > h.poSplatnosti ? ` · čeká dalších ${h.ceka - h.poSplatnosti}` : ''}
+              </span>
+            )}
+          </>
+        )}
+      </button>
+    </section>
+  );
+}
 
 /** Malý sloupcový graf útraty za posledních 14 dní. */
 function SpendBars({ days }: { days: { date: string; czk: number }[] }) {

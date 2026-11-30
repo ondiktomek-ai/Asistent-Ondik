@@ -11,6 +11,7 @@ import { randomUUID } from 'node:crypto';
 import { ASK_COLLEAGUE, TEAM_TOOL_LABELS, finishTask, runMemoryTool, startTask, teamContext, teamRules, teamTools } from './team.ts';
 import { BIT_MODEL, BIT_SYSTEM, BIT_TOOLS, BIT_TOOL_LABELS, bitContext, runBitTool } from './bit-chat.ts';
 import { CHRONOS_MODEL, CHRONOS_SYSTEM, CHRONOS_TOOLS, TOOL_LABELS, chronosContext, runChronosTool } from './chronos-chat.ts';
+import { KASA_MODEL, KASA_SYSTEM, KASA_TOOLS, KASA_TOOL_LABELS, kasaContext, runKasaTool } from './kasa.ts';
 
 export { apiKeyConfigured };
 
@@ -151,6 +152,17 @@ export const CHAT_AGENTS: Record<string, AgentChatConfig> = {
     context: klikContext,
     tools: [OPEN_LINK_TOOL],
     toolLabels: KLIK_TOOL_LABELS,
+  },
+  kasa: {
+    name: 'Kasa',
+    model: KASA_MODEL,
+    system: KASA_SYSTEM,
+    effort: 'low',
+    fallbacks: /opus|sonnet/.test(KASA_MODEL),
+    context: kasaContext,
+    tools: KASA_TOOLS,
+    runTool: runKasaTool,
+    toolLabels: KASA_TOOL_LABELS,
   },
   echo: {
     name: 'Echo',

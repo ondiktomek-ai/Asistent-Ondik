@@ -116,10 +116,12 @@ export const AGENTS: AgentDef[] = [
     color: '#34c47c',
     theme: 'finance',
     status: 'setup',
-    description: 'Hlídá výdaje, faktury a předplatná. Upozorní na splatnosti a připraví měsíční přehled.',
-    duties: ['Evidence faktur a účtenek', 'Hlídání splatností', 'Přehled předplatných', 'Měsíční shrnutí výdajů'],
+    description:
+      'Hlídá peníze, které máš hned k dispozici – osobní i firemní účet. Zapisuje příjmy a výdaje, eviduje tvoje vystavené faktury, z nahrané faktury sama založí zákazníka a hlídá splatnosti.',
+    duties: ['Zůstatky osobního a firemního účtu', 'Zápis příjmů a výdajů (i přes chat)', 'Faktury: zaplaceno / čeká / po splatnosti', 'Zákazníci z hlaviček faktur'],
     tools: [
-      { name: 'Tabulky', description: 'Evidence výdajů v tabulce', status: 'planned' },
+      { name: 'Kasa', description: 'Osobní a firemní účet, příjmy a výdaje', status: 'connected' },
+      { name: 'Čtení faktur', description: 'Z PDF nebo fotky vyčte zákazníka, částku a splatnost (Claude)', status: 'connected' },
       { name: 'Faktury z e-mailu', description: 'Ve spolupráci s Pošťákem', status: 'planned' },
     ],
     idleLines: ['Počítám drobné.', 'Faktura je splatná!', 'Rozpočet sedí.', 'Cink!'],

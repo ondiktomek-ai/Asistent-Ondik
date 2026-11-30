@@ -391,3 +391,120 @@ export function launch(url: string): void {
 }
 
 export const startUpdate = () => request<{ ok: true }>('/api/update', { method: 'POST' });
+
+// --- Kasa: účty, faktury, zákazníci ---
+
+export type Ucet = 'osobni' | 'firemni';
+export type StavFaktury = 'ceka' | 'zaplaceno' | 'storno';
+export type Hlidani = 'po_splatnosti' | 'dnes' | 'brzy' | 'ceka' | 'zaplaceno' | 'storno';
+
+export interface Pohyb {
+  id: string;
+  ucet: Ucet;
+  typ: 'prijem' | 'vydaj';
+  castka: number;
+  popis: string;
+  datum: string;
+  fakturaId?: string;
+  uprava?: boolean;
+}
+
+export interface ZakaznikUdaje {
+  nazev: string;
+  ico: string;
+  dic: string;
+  ulice: string;
+  mesto: string;
+  psc: string;
+  zeme: string;
+  email: string;
+  telefon: string;
+}
+
+export interface Zakaznik extends ZakaznikUdaje {
+  id: string;
+  poznamka: string;
+  faktur: number;
+  dluzi: number;
+}
+
+export interface KasaSoubor {
+  file: string;
+  name: string;
+  type: string;
+}
+
+export interface Faktura {
+  id: string;
+  cislo: string;
+  zakaznikId: string;
+  zakaznik: string;
+  vystaveno: string;
+  splatnost: string;
+  castka: number;
+  mena: string;
+  vs: string;
+  popis: string;
+  stav: StavFaktury;
+  zaplacenoDne?: string;
+  soubor?: KasaSoubor;
+  hlidani: Hlidani;
+  dni: number | null;
+}
+
+export interface KasaState {
+  ucty: { id: Ucet; nazev: string; zustatek: number; mesic: { prijmy: number; vydaje: number } }[];
+  pohyby: Pohyb[];
+  faktury: Faktura[];
+  zakaznici: Zakaznik[];
+  hlidani: { poSplatnosti: number; poSplatnostiCastka: number; brzy: number; ceka: number; cekaCastka: number };
+  dnes: string;
+}
+
+export interface FakturaNavrh {
+  zakaznik: ZakaznikUdaje;
+  dodavatel: string;
+  cislo: string;
+  vystaveno: string;
+  splatnost: string;
+  castka: number;
+  mena: string;
+  vs: string;
+  popis: string;
+  znamyZakaznik: string | null;
+}
+
+export const fetchKasa = () => request<KasaState>('/api/kasa');
+export const addPohybApi = (p: { ucet: Ucet; typ: 'prijem' | 'vydaj'; castka: number | string; popis: string; datum?: string }) =>
+  request<Pohyb>('/api/kasa/pohyby', jsonInit('POST', p));
+export const deletePohybApi = (id: string) => request<{ ok: true }>(`/api/kasa/pohyby/${id}`, { method: 'DELETE' });
+export const setZustatekApi = (ucet: Ucet, castka: number | string) => request<{ pohyb: Pohyb | null }>('/api/kasa/zustatek', jsonInit('POST', { ucet, castka }));
+export const addFakturaApi = (f: Record<string, unknown>) => request<Faktura>('/api/kasa/faktury', jsonInit('POST', f));
+export const updateFakturaApi = (id: string, patch: Record<string, unknown>) => request<Faktura>(`/api/kasa/faktury/${id}`, jsonInit('PATCH', patch));
+export const deleteFakturaApi = (id: string) => request<{ ok: true }>(`/api/kasa/faktury/${id}`, { method: 'DELETE' });
+export const addZakaznikApi = (z: Partial<ZakaznikUdaje> & { poznamka?: string }) => request<Zakaznik>('/api/kasa/zakaznici', jsonInit('POST', z));
+export const updateZakaznikApi = (id: string, z: Partial<ZakaznikUdaje> & { poznamka?: string }) => request<Zakaznik>(`/api/kasa/zakaznici/${id}`, jsonInit('PATCH', z));
+export const deleteZakaznikApi = (id: string) => request<{ ok: true }>(`/api/kasa/zakaznici/${id}`, { method: 'DELETE' });
+
+/** Nahraje fakturu (PDF/obrázek); Kasa z ní vyčte návrh údajů. */
+export const uploadFakturaApi = (file: File) =>
+  request<{ soubor: KasaSoubor; navrh: FakturaNavrh | null; chyba?: string }>(`/api/kasa/nahrat?name=${encodeURIComponent(file.name)}`, {
+    method: 'PUT',
+    headers: { 'Content-Type': file.type || 'application/octet-stream' },
+    body: file,
+  });
+export const discardUploadApi = (file: string) => request<{ ok: true }>(`/api/kasa/nahrat?file=${encodeURIComponent(file)}`, { method: 'DELETE' });
+
+/** Otevře nahraný soubor faktury (s heslem – proto přes fetch, ne obyčejným odkazem). */
+export async function openFakturaSoubor(id: string): Promise<void> {
+  const win = window.open('', '_blank');
+  const res = await fetch(`/api/kasa/faktury/${id}/soubor`, { headers: headers() });
+  if (!res.ok) {
+    win?.close();
+    throw new ApiError(res.status, 'Soubor faktury se nepodařilo otevřít.');
+  }
+  const url = URL.createObjectURL(await res.blob());
+  if (win) win.location.href = url;
+  else window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}

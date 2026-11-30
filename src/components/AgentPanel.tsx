@@ -10,7 +10,8 @@ import { MaintenancePanel } from './MaintenancePanel';
 import { ResearchList } from './ResearchList';
 import { TeamPanel } from './TeamPanel';
 import { KlikPanel } from './KlikPanel';
-import type { ChatAttachment } from '../api';
+import { KasaPanel } from './KasaPanel';
+import type { ChatAttachment, KasaState } from '../api';
 
 /** Agenti s druhou záložkou vedle chatu. */
 const SIDE_TABS: Record<string, { id: string; label: string }> = {
@@ -20,7 +21,11 @@ const SIDE_TABS: Record<string, { id: string; label: string }> = {
   chronos: { id: 'kalendar', label: '📅 Kalendář' },
   bit: { id: 'udrzba', label: '🔧 Údržba' },
   lexa: { id: 'plakatky', label: '📚 Plakátky' },
+  kasa: { id: 'kasa', label: '💰 Kasa' },
 };
+
+/** Agenti, u kterých se panel otevře rovnou jejich nástrojem (ne chatem). */
+const TOOL_FIRST = new Set(['klik', 'kasa']);
 
 const STATUS_LABEL: Record<AgentStatus, string> = {
   setup: 'Čeká na nastavení',
@@ -52,6 +57,9 @@ interface AgentPanelProps {
   /** Úkol zadaný z informačního panelu – Ondikův chat ho hned odešle. */
   command?: { id: number; text: string } | null;
   onCommandSent?: () => void;
+  /** Kasa: účty a faktury (načítá je App kvůli bublině v informačním panelu). */
+  kasa: KasaState | null;
+  reloadKasa: () => Promise<void>;
 }
 
 export function AgentPanel({
@@ -71,12 +79,14 @@ export function AgentPanel({
   researchRefresh,
   command,
   onCommandSent,
+  kasa,
+  reloadKasa,
 }: AgentPanelProps) {
   const openAttachment = (a: ChatAttachment) => {
     if (a.kind === 'lexa-poster') onOpenResearch(a.id);
   };
-  // Klik začíná rovnou dlaždicemi, ostatní chatem
-  const firstTab = (id?: string) => initialTab ?? (id === 'klik' ? 'spoustec' : 'chat');
+  // Klik začíná rovnou dlaždicemi, Kasa účty, ostatní chatem
+  const firstTab = (id?: string) => initialTab ?? (id && TOOL_FIRST.has(id) ? SIDE_TABS[id].id : 'chat');
   const [tab, setTab] = useState<string>(firstTab(agent?.id));
   const [tabAgent, setTabAgent] = useState<string | null>(agent?.id ?? null);
   // při přepnutí na jiného agenta začni chatem (pokud není řečeno jinak)
@@ -209,6 +219,8 @@ export function AgentPanel({
                   <TeamPanel serverOnline={serverOnline} />
                 ) : agent.id === 'klik' ? (
                   <KlikPanel serverOnline={serverOnline} />
+                ) : agent.id === 'kasa' ? (
+                  <KasaPanel kasa={kasa} serverOnline={serverOnline} reload={reloadKasa} />
                 ) : agent.id === 'lexa' ? (
                   <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />
                 ) : agent.id === 'bit' ? (
