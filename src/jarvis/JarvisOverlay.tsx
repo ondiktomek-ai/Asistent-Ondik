@@ -15,10 +15,23 @@ const KIND_LABEL: Record<SegmentKind, string> = {
   cesko: 'Česko',
   region: 'Region',
   program: 'Program',
+  posta: 'Pošta',
+  penize: 'Peníze',
   tym: 'Tým',
   otazka: 'Otázka',
 };
-const KIND_ICON: Record<SegmentKind, string> = { uvod: '🕰️', pocasi: '🌤️', svet: '🌍', cesko: '🇨🇿', region: '📍', program: '📅', tym: '🔧', otazka: '💬' };
+const KIND_ICON: Record<SegmentKind, string> = {
+  uvod: '🕰️',
+  pocasi: '🌤️',
+  svet: '🌍',
+  cesko: '🇨🇿',
+  region: '📍',
+  program: '📅',
+  posta: '✉️',
+  penize: '💰',
+  tym: '🔧',
+  otazka: '💬',
+};
 
 /** Hlasový pokyn k vypnutí Jarvise (krátká věta jako „vypni se“, „to je vše“, „dobrou noc“). */
 function isStopCommand(text: string): boolean {

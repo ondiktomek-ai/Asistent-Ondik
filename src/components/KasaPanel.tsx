@@ -12,12 +12,14 @@ import {
   setZustatekApi,
   updateFakturaApi,
   updateZakaznikApi,
+  upominkaApi,
   uploadFakturaApi,
   type Faktura,
   type FakturaNavrh,
   type Hlidani,
   type KasaSoubor,
   type KasaState,
+  type Smer,
   type Ucet,
   type Zakaznik,
   type ZakaznikUdaje,
@@ -35,19 +37,23 @@ interface KasaPanelProps {
   kasa: KasaState | null;
   serverOnline: boolean;
   reload: () => Promise<void>;
+  /** otevřít Pošťáka (připravená upomínka čeká v „K odeslání“) */
+  onOpenPostak?: () => void;
 }
 
 /** Kasa: osobní a firemní účet, faktury a zákazníci. */
-export function KasaPanel({ kasa, serverOnline, reload }: KasaPanelProps) {
+export function KasaPanel({ kasa, serverOnline, reload, onOpenPostak }: KasaPanelProps) {
   const [view, setView] = useState<View>('osobni');
   if (!serverOnline) return <p className="hint">Kasa je vidět, až městečko poběží na tvém počítači (nebo po zadání hesla).</p>;
   if (!kasa) return <p className="hint">Otevírám kasu…</p>;
   const h = kasa.hlidani;
+  const k = kasa.kZaplaceni;
+  const urgent = h.poSplatnosti + k.poSplatnosti;
   const tabs: { id: View; label: string; badge?: number }[] = [
     { id: 'osobni', label: '👤 Osobní' },
     { id: 'firemni', label: '🏢 Firemní' },
-    { id: 'faktury', label: '🧾 Faktury', badge: h.poSplatnosti + h.brzy + kasa.keKontrole.length || undefined },
-    { id: 'zakaznici', label: '👥 Zákazníci' },
+    { id: 'faktury', label: '🧾 Faktury', badge: h.poSplatnosti + h.brzy + k.poSplatnosti + k.brzy + kasa.keKontrole.length || undefined },
+    { id: 'zakaznici', label: '👥 Kontakty' },
   ];
   return (
     <div className="kasa">
@@ -55,14 +61,14 @@ export function KasaPanel({ kasa, serverOnline, reload }: KasaPanelProps) {
         {tabs.map((t) => (
           <button key={t.id} role="tab" aria-selected={view === t.id} className={view === t.id ? 'active' : ''} onClick={() => setView(t.id)}>
             {t.label}
-            {t.badge ? <span className={`kasa-badge${h.poSplatnosti ? ' bad' : ''}`}>{t.badge}</span> : null}
+            {t.badge ? <span className={`kasa-badge${urgent ? ' bad' : ''}`}>{t.badge}</span> : null}
           </button>
         ))}
       </div>
       {view === 'osobni' || view === 'firemni' ? (
         <AccountView key={view} ucet={view} kasa={kasa} reload={reload} />
       ) : view === 'faktury' ? (
-        <InvoicesView kasa={kasa} reload={reload} />
+        <InvoicesView kasa={kasa} reload={reload} onOpenPostak={onOpenPostak} />
       ) : (
         <CustomersView kasa={kasa} reload={reload} />
       )}
@@ -221,13 +227,18 @@ type Filter = 'otevrene' | 'zaplacene' | 'vse';
 
 type Draft = { navrh: FakturaNavrh | null; soubor: KasaSoubor | null; chyba?: string; keKontroleId?: string };
 
-function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise<void> }) {
+function InvoicesView({ kasa, reload, onOpenPostak }: { kasa: KasaState; reload: () => Promise<void>; onOpenPostak?: () => void }) {
   const [filter, setFilter] = useState<Filter>('otevrene');
   const [draft, setDraft] = useState<Draft | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [info, setInfo] = useState<string | null>(null);
+  // začni tam, kde hoří: přijaté po splatnosti / brzy splatné, jinak vydané
+  const [smer, setSmer] = useState<Smer>(() =>
+    kasa.kZaplaceni.poSplatnosti + kasa.kZaplaceni.brzy > 0 && kasa.hlidani.poSplatnosti === 0 ? 'prijata' : 'vydana',
+  );
   const fileRef = useRef<HTMLInputElement>(null);
-  const h = kasa.hlidani;
+  const h = smer === 'vydana' ? kasa.hlidani : kasa.kZaplaceni;
 
   const upload = async (file: File | undefined) => {
     if (!file) return;
@@ -254,7 +265,14 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
     }
   };
 
-  const list = kasa.faktury.filter((f) => (filter === 'vse' ? true : filter === 'zaplacene' ? f.stav === 'zaplaceno' : f.stav === 'ceka'));
+  const list = kasa.faktury
+    .filter((f) => f.smer === smer)
+    .filter((f) => (filter === 'vse' ? true : filter === 'zaplacene' ? f.stav === 'zaplaceno' : f.stav === 'ceka'));
+  const upominka = (f: Faktura) =>
+    void act(async () => {
+      const o = await upominkaApi(f.id);
+      setInfo(`✉️ Upomínka pro ${o.komu} čeká u Pošťáka v „K odeslání“ – zkontroluj ji a odešli.`);
+    });
 
   if (draft)
     return (
@@ -272,13 +290,21 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
 
   return (
     <div className="kasa-invoices">
+      <div className="kasa-seg kasa-dir" role="radiogroup" aria-label="Které faktury">
+        <button type="button" role="radio" aria-checked={smer === 'vydana'} className={smer === 'vydana' ? 'on plus' : ''} onClick={() => setSmer('vydana')}>
+          📤 Vydané{kasa.hlidani.ceka ? ` (${kasa.hlidani.ceka})` : ''}
+        </button>
+        <button type="button" role="radio" aria-checked={smer === 'prijata'} className={smer === 'prijata' ? 'on minus' : ''} onClick={() => setSmer('prijata')}>
+          📥 K zaplacení{kasa.kZaplaceni.ceka ? ` (${kasa.kZaplaceni.ceka})` : ''}
+        </button>
+      </div>
       <div className="kasa-summary">
         <span className={h.poSplatnosti ? 'bad' : ''}>
-          <small>po splatnosti</small>
+          <small>{smer === 'vydana' ? 'po splatnosti – dluží ti' : 'po splatnosti – zaplať'}</small>
           <strong>{h.poSplatnosti ? `${h.poSplatnosti}× · ${kc(h.poSplatnostiCastka)}` : 'nic 🎉'}</strong>
         </span>
         <span>
-          <small>čeká na zaplacení</small>
+          <small>{smer === 'vydana' ? 'čeká na zaplacení' : 'k zaplacení celkem'}</small>
           <strong>
             {h.ceka}× · {kc(h.cekaCastka)}
           </strong>
@@ -294,8 +320,18 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
         </button>
         <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" hidden onChange={(e) => void upload(e.target.files?.[0])} />
       </div>
-      {reading && <p className="hint">Čtu „{reading}“ – zákazníka, částku a splatnost. Trvá to pár vteřin.</p>}
+      {reading && <p className="hint">Čtu „{reading}“ – kdo komu platí, částku a splatnost. Trvá to pár vteřin.</p>}
       {error && <p className="error">{error}</p>}
+      {info && (
+        <p className="posta-ok">
+          {info}{' '}
+          {onOpenPostak && (
+            <button className="kasa-link" onClick={onOpenPostak}>
+              Otevřít Pošťáka →
+            </button>
+          )}
+        </p>
+      )}
 
       {kasa.keKontrole.length > 0 && (
         <section className="kasa-review">
@@ -308,6 +344,7 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
                   {r.navrh?.castka ? <b>{kc(r.navrh.castka, r.navrh.mena)}</b> : null}
                 </div>
                 <div className="kasa-card-meta">
+                  {r.navrh && <span>{r.navrh.smer === 'prijata' ? '📥 k zaplacení' : '📤 vydaná'}</span>}
                   <span>✉️ {r.zdroj}</span>
                   {r.navrh?.splatnost && <span>splatnost {datum(r.navrh.splatnost)}</span>}
                 </div>
@@ -362,6 +399,8 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
                   <span>č. {f.cislo || '–'}</span>
                   <span>splatnost {datum(f.splatnost)}</span>
                   {f.vs && <span>VS {f.vs}</span>}
+                  {f.smer === 'prijata' && f.cisloUctu && <span>účet {f.cisloUctu}</span>}
+                  {f.smer === 'prijata' && <span>platíš z {f.ucet === 'osobni' ? 'osobního' : 'firemního'}</span>}
                 </div>
                 {f.popis && <div className="kasa-card-desc">{f.popis}</div>}
                 <div className="kasa-card-foot">
@@ -373,6 +412,11 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
                     {f.soubor && (
                       <button onClick={() => void openFakturaSoubor(f.id).catch((e: unknown) => setError(msg(e)))} title={f.soubor.name}>
                         📄
+                      </button>
+                    )}
+                    {f.smer === 'vydana' && f.stav === 'ceka' && f.hlidani === 'po_splatnosti' && (
+                      <button onClick={() => upominka(f)} title="Pošťák připraví upomínku s fakturou v příloze">
+                        ✉️ Upomínka
                       </button>
                     )}
                     {f.stav === 'ceka' ? (
@@ -399,13 +443,18 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
       ) : (
         <p className="hint">
           {filter === 'otevrene'
-            ? kasa.faktury.length
-              ? 'Žádná faktura nečeká na zaplacení. 🎉'
-              : 'Zatím tu žádné faktury nejsou. Nahraj PDF nebo fotku faktury – Kasa z ní vyčte zákazníka, částku a splatnost.'
+            ? kasa.faktury.some((f) => f.smer === smer)
+              ? smer === 'vydana'
+                ? 'Žádná vydaná faktura nečeká na zaplacení. 🎉'
+                : 'Nic nemáš k zaplacení. 🎉'
+              : 'Zatím tu žádné faktury nejsou. Nahraj PDF nebo fotku faktury – Kasa z ní vyčte, kdo komu platí, částku a splatnost.'
             : 'Nic tu není.'}
         </p>
       )}
-      <p className="hint kasa-note">Zaplacená faktura v Kč se sama připíše jako příjem na firemní účet. Faktury z e-mailu ti přinese Pošťák (tlačítko „Do Kasy“ u přílohy).</p>
+      <p className="hint kasa-note">
+        Zaplacená faktura v Kč se sama zapíše do účtu – vydaná jako příjem na firemní, přijatá jako výdaj z účtu, ze kterého ji platíš. Faktury z nové pošty ti nosí Pošťák
+        sám.
+      </p>
     </div>
   );
 }
@@ -448,8 +497,24 @@ function InvoiceForm({
 }) {
   const n = draft.navrh;
   const known = n?.znamyZakaznik ? kasa.zakaznici.find((z) => z.nazev === n.znamyZakaznik) : undefined;
+  const [smer, setSmer] = useState<Smer>(n?.smer ?? 'vydana');
   const [customerId, setCustomerId] = useState<string>(known?.id ?? (n ? '' : (kasa.zakaznici[0]?.id ?? '')));
-  const [customer, setCustomer] = useState<ZakaznikUdaje>(n ? { ...EMPTY_CUSTOMER, ...n.zakaznik, zeme: n.zakaznik.zeme || 'Česko' } : EMPTY_CUSTOMER);
+  const side = (s: Smer): ZakaznikUdaje => {
+    const p = n ? (s === 'prijata' ? n.dodavatelUdaje : n.odberatelUdaje) : null;
+    return p ? { ...EMPTY_CUSTOMER, ...p, zeme: p.zeme || 'Česko' } : EMPTY_CUSTOMER;
+  };
+  const [customer, setCustomer] = useState<ZakaznikUdaje>(side(n?.smer ?? 'vydana'));
+  const [platba, setPlatba] = useState<{ ucet: Ucet; cisloUctu: string }>({ ucet: 'firemni', cisloUctu: n?.cisloUctu ?? '' });
+  /** Kasa odhadla směr špatně → prohodit protistranu (z faktury umí obě strany). */
+  const switchSmer = (s: Smer) => {
+    if (s === smer) return;
+    setSmer(s);
+    if (n) {
+      setCustomer(side(s));
+      setCustomerId('');
+    }
+  };
+  const partner = smer === 'prijata' ? 'Dodavatel' : 'Zákazník';
   const [f, setF] = useState({
     cislo: n?.cislo ?? '',
     vs: n?.vs ?? '',
@@ -470,6 +535,10 @@ function InvoiceForm({
     try {
       await addFakturaApi({
         ...f,
+        smer,
+        ...(smer === 'prijata' ? platba : {}),
+        // u vydané je dodavatel uživatel – Kasa si ho zapamatuje a příště pozná směr líp
+        ...(smer === 'vydana' && n?.dodavatelUdaje.nazev ? { ja: { nazev: n.dodavatelUdaje.nazev, ico: n.dodavatelUdaje.ico } } : {}),
         stav: f.zaplaceno ? 'zaplaceno' : 'ceka',
         ...(customerId ? { zakaznikId: customerId } : { zakaznik: customer }),
         ...(draft.soubor ? { soubor: draft.soubor } : {}),
@@ -487,13 +556,30 @@ function InvoiceForm({
       <h3>{n ? '🔍 Zkontroluj, co Kasa vyčetla' : draft.soubor ? 'Údaje faktury' : 'Nová faktura'}</h3>
       {draft.soubor && <p className="hint">📄 {draft.soubor.name}</p>}
       {draft.chyba && <p className="error">{draft.chyba}</p>}
-      {n?.dodavatel && <p className="hint">Dodavatel na faktuře: {n.dodavatel} (to jsi nejspíš ty).</p>}
+
+      <div className="kasa-seg kasa-dir" role="radiogroup" aria-label="Kdo komu platí">
+        <button type="button" role="radio" aria-checked={smer === 'vydana'} className={smer === 'vydana' ? 'on plus' : ''} onClick={() => switchSmer('vydana')}>
+          📤 Vystavil jsem ji já
+        </button>
+        <button type="button" role="radio" aria-checked={smer === 'prijata'} className={smer === 'prijata' ? 'on minus' : ''} onClick={() => switchSmer('prijata')}>
+          📥 Platím ji já
+        </button>
+      </div>
+      {n && (
+        <p className="hint">
+          Na faktuře: dodavatel <b>{n.dodavatel || '?'}</b> → odběratel <b>{n.odberatel || '?'}</b>. Kasa odhadla „{n.smer === 'prijata' ? 'platíš ty' : 'vystavil jsi ty'}“ – když nesedí,
+          přepni nahoře.
+        </p>
+      )}
 
       <fieldset>
-        <legend>Zákazník</legend>
+        <legend>{partner}</legend>
         {kasa.zakaznici.length > 0 && (
           <select value={customerId} onChange={(e) => setCustomerId(e.target.value)}>
-            <option value="">＋ Nový zákazník{n ? ' (z faktury)' : ''}</option>
+            <option value="">
+              ＋ Nový {partner.toLowerCase()}
+              {n ? ' (z faktury)' : ''}
+            </option>
             {kasa.zakaznici.map((z) => (
               <option key={z.id} value={z.id}>
                 {z.nazev}
@@ -502,7 +588,7 @@ function InvoiceForm({
             ))}
           </select>
         )}
-        {known && customerId === known.id && <p className="hint">✓ Tohoto zákazníka už v kase máš – faktura se přiřadí k němu.</p>}
+        {known && customerId === known.id && <p className="hint">✓ Tenhle kontakt už v kase máš – faktura se přiřadí k němu.</p>}
         {!customerId && <CustomerFields value={customer} onChange={setCustomer} />}
       </fieldset>
 
@@ -537,6 +623,21 @@ function InvoiceForm({
             Za co
             <input value={f.popis} onChange={(e) => setF({ ...f, popis: e.target.value })} maxLength={300} />
           </label>
+          {smer === 'prijata' && (
+            <>
+              <label>
+                Platím z účtu
+                <select value={platba.ucet} onChange={(e) => setPlatba({ ...platba, ucet: e.target.value as Ucet })}>
+                  <option value="firemni">🏢 firemního</option>
+                  <option value="osobni">👤 osobního</option>
+                </select>
+              </label>
+              <label>
+                Číslo účtu / IBAN
+                <input value={platba.cisloUctu} onChange={(e) => setPlatba({ ...platba, cisloUctu: e.target.value })} />
+              </label>
+            </>
+          )}
         </div>
         <label className="kasa-check">
           <input type="checkbox" checked={f.zaplaceno} onChange={(e) => setF({ ...f, zaplaceno: e.target.checked })} />
@@ -632,7 +733,8 @@ function CustomersView({ kasa, reload }: { kasa: KasaState; reload: () => Promis
               <li key={z.id} className="kasa-card">
                 <div className="kasa-card-top">
                   <strong>{z.nazev}</strong>
-                  {z.dluzi > 0 && <b className="minus">dluží {kc(z.dluzi)}</b>}
+                  {z.dluzi > 0 && <b className="plus">dluží ti {kc(z.dluzi)}</b>}
+                  {z.platim > 0 && <b className="minus">zaplatit {kc(z.platim)}</b>}
                 </div>
                 <div className="kasa-card-meta">
                   {z.ico && <span>IČO {z.ico}</span>}

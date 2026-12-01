@@ -341,7 +341,7 @@ export const deleteMemoryApi = (id: string) => request<{ ok: boolean }>(`/api/me
 
 // --- Jarvis ---
 
-export type SegmentKind = 'uvod' | 'pocasi' | 'svet' | 'cesko' | 'region' | 'program' | 'tym' | 'otazka';
+export type SegmentKind = 'uvod' | 'pocasi' | 'program' | 'posta' | 'penize' | 'svet' | 'cesko' | 'region' | 'tym' | 'otazka';
 
 export interface BriefingSegment {
   kind: SegmentKind;
@@ -429,7 +429,21 @@ export interface Zakaznik extends ZakaznikUdaje {
   id: string;
   poznamka: string;
   faktur: number;
+  /** co dluží tobě (vydané faktury) */
   dluzi: number;
+  /** co máš zaplatit ty jemu (přijaté faktury) */
+  platim: number;
+}
+
+/** vydana = vystavil jsi ji ty (platí se tobě), prijata = platíš ty */
+export type Smer = 'vydana' | 'prijata';
+
+export interface Hlidani3 {
+  poSplatnosti: number;
+  poSplatnostiCastka: number;
+  brzy: number;
+  ceka: number;
+  cekaCastka: number;
 }
 
 export interface KasaSoubor {
@@ -440,9 +454,15 @@ export interface KasaSoubor {
 
 export interface Faktura {
   id: string;
+  smer: Smer;
   cislo: string;
   zakaznikId: string;
+  /** protistrana: zákazník (vydaná) nebo dodavatel (přijatá) */
   zakaznik: string;
+  /** přijatá: z kterého účtu ji platíš */
+  ucet?: Ucet;
+  /** přijatá: kam platit */
+  cisloUctu?: string;
   vystaveno: string;
   splatnost: string;
   castka: number;
@@ -461,15 +481,26 @@ export interface KasaState {
   pohyby: Pohyb[];
   faktury: Faktura[];
   zakaznici: Zakaznik[];
-  hlidani: { poSplatnosti: number; poSplatnostiCastka: number; brzy: number; ceka: number; cekaCastka: number };
+  /** vydané faktury (platí se tobě) */
+  hlidani: Hlidani3;
+  /** přijaté faktury (platíš ty) */
+  kZaplaceni: Hlidani3;
+  ja: { nazev: string; ico: string } | null;
   /** faktury, které přinesl Pošťák z e-mailu a čekají na kontrolu */
   keKontrole: { id: string; soubor: KasaSoubor; navrh: FakturaNavrh | null; chyba?: string; zdroj: string; vytvoreno: string }[];
   dnes: string;
 }
 
 export interface FakturaNavrh {
+  /** odhad směru (formulář ho umí přepnout) */
+  smer: Smer;
+  dodavatelUdaje: ZakaznikUdaje;
+  odberatelUdaje: ZakaznikUdaje;
+  /** protistrana podle směru */
   zakaznik: ZakaznikUdaje;
   dodavatel: string;
+  odberatel: string;
+  cisloUctu: string;
   cislo: string;
   vystaveno: string;
   splatnost: string;
@@ -500,6 +531,8 @@ export const uploadFakturaApi = (file: File) =>
     body: file,
   });
 export const discardUploadApi = (file: string) => request<{ ok: true }>(`/api/kasa/nahrat?file=${encodeURIComponent(file)}`, { method: 'DELETE' });
+/** Upomínka k vydané faktuře po splatnosti – připraví ji Pošťák do „K odeslání“. */
+export const upominkaApi = (id: string) => request<{ id: string; komu: string; predmet: string; ucet: string }>(`/api/kasa/faktury/${id}/upominka`, { method: 'POST' });
 export const discardReviewApi = (id: string) => request<{ ok: true }>(`/api/kasa/ke-kontrole/${id}`, { method: 'DELETE' });
 
 // --- Pošťák: Gmail, Centrum, školní Outlook ---
@@ -568,7 +601,8 @@ export interface Odpoved {
   text: string;
   naZpravu: string | null;
   konceptId: string | null;
-  pripravil: 'postak' | 'uzivatel';
+  pripravil: 'postak' | 'uzivatel' | 'kasa';
+  prilohy?: { nazev: string; typ: string; fakturaId: string }[];
   vytvoreno: string;
 }
 

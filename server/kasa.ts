@@ -59,11 +59,20 @@ export interface Soubor {
 }
 
 export type StavFaktury = 'ceka' | 'zaplaceno' | 'storno';
+/** vydana = vystavil jsi ji ty (zákazník platí tobě), prijata = platíš ty (dodavatel, e-shop, služba) */
+export type Smer = 'vydana' | 'prijata';
 
 export interface Faktura {
   id: string;
+  /** chybí u starších faktur = vydaná */
+  smer?: Smer;
   cislo: string;
+  /** protistrana: u vydané zákazník, u přijaté dodavatel */
   zakaznikId: string;
+  /** z kterého účtu platíš přijatou fakturu (výdaj se zapíše sem) */
+  ucet?: Ucet;
+  /** číslo účtu / IBAN pro zaplacení přijaté faktury */
+  cisloUctu?: string;
   /** RRRR-MM-DD */
   vystaveno: string;
   splatnost: string;
@@ -88,14 +97,23 @@ export interface KeKontrole {
   vytvoreno: string;
 }
 
+/** Kdo je uživatel jako fakturující (učí se z vydaných faktur) – pomáhá poznat, kterým směrem faktura jde. */
+export interface MojeFirma {
+  nazev: string;
+  ico: string;
+}
+
 interface KasaData {
   pohyby: Pohyb[];
   zakaznici: Zakaznik[];
   faktury: Faktura[];
   keKontrole: KeKontrole[];
+  ja?: MojeFirma | null;
 }
 
 const EMPTY: KasaData = { pohyby: [], zakaznici: [], faktury: [], keKontrole: [] };
+
+export const smerOf = (f: Pick<Faktura, 'smer'>): Smer => f.smer ?? 'vydana';
 
 // zápisy jeden po druhém (dva požadavky najednou by si jinak přepsaly data)
 let queue: Promise<unknown> = Promise.resolve();
@@ -112,7 +130,7 @@ function locked<T>(fn: (d: KasaData) => Promise<T> | T): Promise<T> {
 
 async function load(): Promise<KasaData> {
   const d = await readJson<Partial<KasaData>>(FILE, EMPTY);
-  return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [], keKontrole: d.keKontrole ?? [] };
+  return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [], keKontrole: d.keKontrole ?? [], ja: d.ja ?? null };
 }
 
 // ---------------------------------------------------------------- pomocné
@@ -151,6 +169,7 @@ const money = (n: number, mena: string) => (mena === 'CZK' ? czk(n) : `${n.toLoc
 export type Hlidani = 'po_splatnosti' | 'dnes' | 'brzy' | 'ceka' | 'zaplaceno' | 'storno';
 
 export interface FakturaView extends Faktura {
+  smer: Smer;
   zakaznik: string;
   hlidani: Hlidani;
   /** kolik dní do splatnosti (záporné = po splatnosti) */
@@ -168,10 +187,23 @@ export interface KasaView {
   ucty: UcetView[];
   pohyby: Pohyb[];
   faktury: FakturaView[];
-  zakaznici: (Zakaznik & { faktur: number; dluzi: number })[];
-  hlidani: { poSplatnosti: number; poSplatnostiCastka: number; brzy: number; ceka: number; cekaCastka: number };
+  /** protistrany: zákazníci i dodavatelé. dluzi = co dluží tobě (vydané), platim = co máš zaplatit ty (přijaté) */
+  zakaznici: (Zakaznik & { faktur: number; dluzi: number; platim: number })[];
+  /** vydané faktury (zákazníci platí tobě) */
+  hlidani: Hlidani3;
+  /** přijaté faktury (platíš ty) */
+  kZaplaceni: Hlidani3;
   keKontrole: KeKontrole[];
+  ja: MojeFirma | null;
   dnes: string;
+}
+
+export interface Hlidani3 {
+  poSplatnosti: number;
+  poSplatnostiCastka: number;
+  brzy: number;
+  ceka: number;
+  cekaCastka: number;
 }
 
 function watch(f: Faktura, dnes: string): { hlidani: Hlidani; dni: number | null } {
@@ -198,30 +230,40 @@ function view(d: KasaData): KasaView {
     };
   });
   const names = new Map(d.zakaznici.map((z) => [z.id, z.nazev]));
-  const faktury = d.faktury
-    .map((f) => ({ ...f, zakaznik: names.get(f.zakaznikId) ?? '(smazaný zákazník)', ...watch(f, dnes) }))
+  const faktury: FakturaView[] = d.faktury
+    .map((f) => ({ ...f, smer: smerOf(f), zakaznik: names.get(f.zakaznikId) ?? '(smazaný kontakt)', ...watch(f, dnes) }))
     .sort((a, b) => ORDER[a.hlidani] - ORDER[b.hlidani] || (a.hlidani === 'zaplaceno' || a.hlidani === 'storno' ? b.splatnost.localeCompare(a.splatnost) : a.splatnost.localeCompare(b.splatnost)));
-  const open = faktury.filter((f) => f.stav === 'ceka');
-  const overdue = open.filter((f) => f.hlidani === 'po_splatnosti');
   const czkSum = (list: FakturaView[]) => list.filter((f) => f.mena === 'CZK').reduce((s, f) => s + f.castka, 0);
+  const watchOf = (smer: Smer): Hlidani3 => {
+    const open = faktury.filter((f) => f.smer === smer && f.stav === 'ceka');
+    const overdue = open.filter((f) => f.hlidani === 'po_splatnosti');
+    return {
+      poSplatnosti: overdue.length,
+      poSplatnostiCastka: czkSum(overdue),
+      brzy: open.filter((f) => f.hlidani === 'dnes' || f.hlidani === 'brzy').length,
+      ceka: open.length,
+      cekaCastka: czkSum(open),
+    };
+  };
   return {
     ucty,
     pohyby: [...d.pohyby].sort((a, b) => b.datum.localeCompare(a.datum) || b.vytvoreno.localeCompare(a.vytvoreno)),
     faktury,
     zakaznici: d.zakaznici
       .map((z) => {
-        const own = faktury.filter((f) => f.zakaznikId === z.id);
-        return { ...z, faktur: own.length, dluzi: czkSum(own.filter((f) => f.stav === 'ceka')) };
+        const own = faktury.filter((f) => f.zakaznikId === z.id && f.stav === 'ceka');
+        return {
+          ...z,
+          faktur: faktury.filter((f) => f.zakaznikId === z.id).length,
+          dluzi: czkSum(own.filter((f) => f.smer === 'vydana')),
+          platim: czkSum(own.filter((f) => f.smer === 'prijata')),
+        };
       })
       .sort((a, b) => a.nazev.localeCompare(b.nazev, 'cs')),
-    hlidani: {
-      poSplatnosti: overdue.length,
-      poSplatnostiCastka: czkSum(overdue),
-      brzy: open.filter((f) => f.hlidani === 'dnes' || f.hlidani === 'brzy').length,
-      ceka: open.length,
-      cekaCastka: czkSum(open),
-    },
+    hlidani: watchOf('vydana'),
+    kZaplaceni: watchOf('prijata'),
     keKontrole: [...d.keKontrole].sort((a, b) => b.vytvoreno.localeCompare(a.vytvoreno)),
+    ja: d.ja ?? null,
     dnes,
   };
 }
@@ -355,10 +397,12 @@ export async function deleteCustomer(id: string): Promise<void> {
 // ---------------------------------------------------------------- faktury
 
 function paymentFor(f: Faktura, zakaznik: string): Pohyb {
+  const prijata = smerOf(f) === 'prijata';
   return {
     id: newId(),
-    ucet: 'firemni',
-    typ: 'prijem',
+    // vydaná: zákazník zaplatil na firemní účet; přijatá: platíš ze zvoleného účtu
+    ucet: prijata ? (f.ucet ?? 'firemni') : 'firemni',
+    typ: prijata ? 'vydaj' : 'prijem',
     castka: f.castka,
     popis: `Faktura ${f.cislo || ''} – ${zakaznik}`.replace(/\s+–/, ' –').slice(0, 120),
     datum: f.zaplacenoDne ?? today(),
@@ -367,7 +411,7 @@ function paymentFor(f: Faktura, zakaznik: string): Pohyb {
   };
 }
 
-/** Zaplacená faktura v Kč = příjem na firemním účtu; po vrácení na „čeká“ příjem zmizí. */
+/** Zaplacená faktura v Kč = příjem (vydaná) nebo výdaj (přijatá) na účtu; po vrácení na „čeká“ pohyb zmizí. */
 function syncPayment(d: KasaData, f: Faktura) {
   d.pohyby = d.pohyby.filter((p) => p.fakturaId !== f.id);
   if (f.stav === 'zaplaceno' && f.mena === 'CZK') {
@@ -379,7 +423,12 @@ function invoiceFields(input: Record<string, unknown>, base?: Faktura) {
   const mena = (str(input.mena ?? base?.mena, 3) || 'CZK').toUpperCase();
   const stav = (input.stav ?? base?.stav ?? 'ceka') as StavFaktury;
   if (!['ceka', 'zaplaceno', 'storno'].includes(stav)) throw new Error('Neznámý stav faktury.');
+  const smer: Smer = input.smer === 'prijata' || input.smer === 'vydana' ? input.smer : smerOf(base ?? {});
   return {
+    smer,
+    ...(smer === 'prijata'
+      ? { ucet: ucet(input.ucet ?? base?.ucet ?? 'firemni'), cisloUctu: str(input.cisloUctu ?? base?.cisloUctu, 60) }
+      : {}),
     cislo: str(input.cislo ?? base?.cislo, 40),
     vystaveno: ymd(input.vystaveno ?? base?.vystaveno, today()),
     splatnost: ymd(input.splatnost ?? base?.splatnost),
@@ -400,10 +449,13 @@ export async function addInvoice(input: Record<string, unknown>): Promise<Faktur
       typeof input.zakaznikId === 'string' && input.zakaznikId
         ? d.zakaznici.find((z) => z.id === input.zakaznikId)
         : upsertCustomer(d, (input.zakaznik ?? {}) as Record<string, unknown>);
-    if (!zakaznik) throw new Error('Zákazník neexistuje.');
+    if (!zakaznik) throw new Error(fields.smer === 'prijata' ? 'Dodavatel neexistuje.' : 'Zákazník neexistuje.');
     if (fields.cislo && d.faktury.some((f) => f.cislo === fields.cislo && f.zakaznikId === zakaznik.id)) {
-      throw new Error(`Faktura ${fields.cislo} pro ${zakaznik.nazev} už v kase je.`);
+      throw new Error(`Faktura ${fields.cislo} ${fields.smer === 'prijata' ? 'od' : 'pro'} ${zakaznik.nazev} už v kase je.`);
     }
+    // u vydané faktury je dodavatel uživatel sám – zapamatujeme si ho (pomáhá poznat směr dalších faktur)
+    const me = input.ja as Partial<MojeFirma> | undefined;
+    if (fields.smer === 'vydana' && me?.nazev && !d.ja) d.ja = { nazev: str(me.nazev, 160), ico: str(me.ico, 20).replace(/\s/g, '') };
     const f: Faktura = {
       id: newId(),
       ...fields,
@@ -491,9 +543,18 @@ export async function discardUpload(file: string): Promise<void> {
   if (/^nova-[a-f0-9]{8}\.(pdf|jpg|png|webp|gif)$/.test(file)) await rm(path.join(INVOICE_DIR, file), { force: true });
 }
 
+type Strana = Omit<Zakaznik, 'id' | 'vytvoreno' | 'poznamka'>;
+
 export interface InvoiceDraft {
-  zakaznik: Omit<Zakaznik, 'id' | 'vytvoreno' | 'poznamka'>;
+  /** odhad směru: vydaná (uživatel je dodavatel) / přijatá (uživatel platí) */
+  smer: Smer;
+  /** obě strany faktury – formulář je umí prohodit, když je směr odhadnutý špatně */
+  dodavatelUdaje: Strana;
+  odberatelUdaje: Strana;
+  /** protistrana podle směru (u vydané odběratel, u přijaté dodavatel) */
+  zakaznik: Strana;
   dodavatel: string;
+  odberatel: string;
   cislo: string;
   vystaveno: string;
   splatnost: string;
@@ -501,21 +562,25 @@ export interface InvoiceDraft {
   mena: string;
   vs: string;
   popis: string;
-  /** zákazník už v kase je */
+  /** číslo účtu / IBAN dodavatele (kam platit) */
+  cisloUctu: string;
+  /** protistrana už v kase je */
   znamyZakaznik: string | null;
 }
 
 const S = { type: 'string' } as const;
+const PARTY = {
+  type: 'object',
+  properties: { nazev: S, ico: S, dic: S, ulice: S, mesto: S, psc: S, zeme: S, email: S, telefon: S },
+  required: ['nazev', 'ico', 'dic', 'ulice', 'mesto', 'psc', 'zeme', 'email', 'telefon'],
+  additionalProperties: false,
+};
 const DRAFT_SCHEMA = {
   type: 'object',
   properties: {
-    zakaznik: {
-      type: 'object',
-      properties: { nazev: S, ico: S, dic: S, ulice: S, mesto: S, psc: S, zeme: S, email: S, telefon: S },
-      required: ['nazev', 'ico', 'dic', 'ulice', 'mesto', 'psc', 'zeme', 'email', 'telefon'],
-      additionalProperties: false,
-    },
-    dodavatel: S,
+    dodavatel: PARTY,
+    odberatel: PARTY,
+    smer: { type: 'string', enum: ['vydana', 'prijata'] },
     cislo: S,
     vystaveno: S,
     splatnost: S,
@@ -523,23 +588,36 @@ const DRAFT_SCHEMA = {
     mena: S,
     vs: S,
     popis: S,
+    cislo_uctu: S,
   },
-  required: ['zakaznik', 'dodavatel', 'cislo', 'vystaveno', 'splatnost', 'castka', 'mena', 'vs', 'popis'],
+  required: ['dodavatel', 'odberatel', 'smer', 'cislo', 'vystaveno', 'splatnost', 'castka', 'mena', 'vs', 'popis', 'cislo_uctu'],
   additionalProperties: false,
 };
 
-const READ_PROMPT = `Toto je faktura, kterou uživatel vystavil svému zákazníkovi (je to tedy DODAVATEL a zákazník je ODBĚRATEL).
-Vypiš z ní údaje do JSON:
-- zakaznik = ODBĚRATEL (komu je faktura vystavená): nazev (firma nebo jméno a příjmení), ico, dic, ulice (s číslem popisným), mesto, psc, zeme (např. „Česko“), email, telefon,
-- dodavatel = název dodavatele (pro kontrolu, že je to správná strana),
-- cislo = číslo faktury, vs = variabilní symbol,
+/** Kdo je uživatel a odkud faktura přišla – pomáhá Claude poznat směr. */
+export interface InvoiceHint {
+  /** „nahráno uživatelem“ nebo „přišlo e-mailem od …“ */
+  zdroj?: string;
+  /** e-mailové adresy uživatele */
+  emaily?: string[];
+}
+
+function readPrompt(ja: MojeFirma | null, hint: InvoiceHint): string {
+  return `Vypiš z faktury údaje do JSON:
+- dodavatel a odberatel: nazev (firma nebo jméno a příjmení), ico, dic, ulice (s číslem popisným), mesto, psc, zeme (např. „Česko“), email, telefon,
+- smer: "vydana", když fakturu vystavil uživatel (on je DODAVATEL a někdo platí jemu), "prijata", když je uživatel ODBĚRATEL a platí on (e-shop, služba, dodavatel).
+- cislo = číslo faktury, vs = variabilní symbol, cislo_uctu = číslo účtu nebo IBAN dodavatele (kam platit),
 - vystaveno = datum vystavení, splatnost = datum splatnosti – obojí jako RRRR-MM-DD,
 - castka = celková částka k úhradě (včetně DPH) jako číslo, mena = kód měny (CZK, EUR…),
 - popis = co se fakturuje, krátce (max. 10 slov).
-Co na faktuře není nebo nejde přečíst, nech jako prázdný text (částku jako 0). Nic si nevymýšlej.`;
+Co na faktuře není nebo nejde přečíst, nech jako prázdný text (částku jako 0). Nic si nevymýšlej.
+
+Kdo je uživatel: ${ja ? `jeho firma/jméno na jeho vydaných fakturách: ${ja.nazev}${ja.ico ? `, IČO ${ja.ico}` : ''}` : 'zatím nevíme'}${hint.emaily?.length ? `; jeho e-maily: ${hint.emaily.join(', ')}` : ''}.
+Odkud faktura je: ${hint.zdroj ?? 'nahrál ji uživatel sám'}. ${hint.zdroj?.startsWith('přišla e-mailem') ? 'Faktura, která uživateli přišla e-mailem od cizí firmy, je skoro vždy přijatá (platí ji on).' : ''}`;
+}
 
 /** Přečte fakturu (PDF/obrázek) a navrhne údaje. Nic neukládá – návrh uživatel zkontroluje. */
-export async function readInvoice(soubor: Soubor): Promise<InvoiceDraft> {
+export async function readInvoice(soubor: Soubor, hint: InvoiceHint = {}): Promise<InvoiceDraft> {
   if (!/^nova-[a-f0-9]{8}\.\w+$/.test(soubor.file)) throw new Error('Neplatný soubor.');
   const data = (await readFile(path.join(INVOICE_DIR, soubor.file))).toString('base64');
   const doc: Anthropic.Beta.BetaContentBlockParam =
@@ -551,25 +629,51 @@ export async function readInvoice(soubor: Soubor): Promise<InvoiceDraft> {
     max_tokens: 4000,
     output_config: { effort: 'low', format: { type: 'json_schema', schema: DRAFT_SCHEMA as unknown as Record<string, unknown> } },
     ...(/opus|sonnet/.test(KASA_MODEL) ? { betas: ['server-side-fallback-2026-07-01'], fallbacks: 'default' as const } : {}),
-    messages: [{ role: 'user', content: [doc, { type: 'text', text: READ_PROMPT }] }],
+    messages: [{ role: 'user', content: [doc, { type: 'text', text: readPrompt((await load()).ja ?? null, hint) }] }],
   });
   recordUsage('kasa', res.model || KASA_MODEL, res.usage);
   if (res.stop_reason === 'refusal') throw new Error('Fakturu se nepodařilo přečíst.');
   if (res.stop_reason === 'max_tokens') throw new Error('Faktura je na přečtení moc dlouhá.');
   const block = res.content.find((b): b is Anthropic.Beta.BetaTextBlock => b.type === 'text');
   if (!block) throw new Error('Kasa z faktury nic nevyčetla.');
-  const raw = JSON.parse(block.text) as Omit<InvoiceDraft, 'znamyZakaznik'>;
+  const raw = JSON.parse(block.text) as {
+    dodavatel: Record<string, unknown>;
+    odberatel: Record<string, unknown>;
+    smer: Smer;
+    cislo: string;
+    vystaveno: string;
+    splatnost: string;
+    castka: number;
+    mena: string;
+    vs: string;
+    popis: string;
+    cislo_uctu: string;
+  };
   const okDate = (s: string) => (/^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s)) ? s : '');
-  const zakaznik = customerFields(raw.zakaznik as unknown as Record<string, unknown>);
+  const party = (p: Record<string, unknown>): Strana => {
+    const { poznamka: _p, ...rest } = customerFields(p);
+    return rest;
+  };
+  const dodavatelUdaje = party(raw.dodavatel);
+  const odberatelUdaje = party(raw.odberatel);
+  const smer: Smer = raw.smer === 'prijata' ? 'prijata' : 'vydana';
+  const zakaznik = smer === 'prijata' ? dodavatelUdaje : odberatelUdaje;
   const known = (await load()).zakaznici.find((z) => (zakaznik.ico && z.ico === zakaznik.ico) || (zakaznik.nazev && norm(z.nazev) === norm(zakaznik.nazev)));
-  const { poznamka: _p, ...zak } = zakaznik;
   return {
-    ...raw,
-    zakaznik: zak,
+    smer,
+    dodavatelUdaje,
+    odberatelUdaje,
+    zakaznik,
+    dodavatel: dodavatelUdaje.nazev,
+    odberatel: odberatelUdaje.nazev,
+    cislo: str(raw.cislo, 40),
     vystaveno: okDate(raw.vystaveno),
     splatnost: okDate(raw.splatnost),
     castka: Number.isFinite(raw.castka) && raw.castka > 0 ? Math.round(raw.castka * 100) / 100 : 0,
     mena: /^[A-Z]{3}$/.test((raw.mena || '').toUpperCase()) ? raw.mena.toUpperCase() : 'CZK',
+    vs: str(raw.vs, 20).replace(/\s/g, ''),
+    popis: str(raw.popis, 300),
+    cisloUctu: str(raw.cislo_uctu, 60),
     znamyZakaznik: known?.nazev ?? null,
   };
 }
@@ -580,14 +684,15 @@ export const KASA_SYSTEM = `Jsi Kasa, finanční agentka ve virtuálním měste�
 
 Co hlídáš:
 - Peníze k okamžitému použití na dvou účtech: osobní a firemní (ne celý majetek uživatele – jen co má hned k dispozici).
-- Faktury, které uživatel vystavil zákazníkům: kdy jsou splatné, co je zaplacené a co čeká.
-- Zákazníky (hlavičky z faktur).
+- Faktury VYDANÉ (uživatel je vystavil zákazníkům – platí se jemu) i PŘIJATÉ (platí je on – e-shopy, služby, dodavatelé): kdy jsou splatné, co je zaplacené a co čeká.
+- Zákazníky a dodavatele (hlavičky z faktur).
 
 Jak pracuješ:
 - Čísla zjišťuj VÝHRADNĚ nástrojem kasa_prehled, nic si nevymýšlej a nepočítej z paměti.
 - Když uživatel řekne, že něco utratil nebo dostal („zapiš 250 Kč benzín“, „přišlo mi 5 000 od táty“), zapiš to nástrojem zapsat_pohyb. Když není jasné, jestli osobní, nebo firemní, zeptej se (firemní bývá to, co souvisí s podnikáním, fakturami, zákazníky).
-- Zaplacení faktury zapiš nástrojem stav_faktury (příjem na firemní účet se doplní sám).
-- Faktury se nahrávají v tvém panelu (záložka Kasa → Faktury → Nahrát fakturu): přečteš z nich zákazníka a splatnost. Časem ti je bude nosit Pošťák z e-mailu.
+- Zaplacení faktury zapiš nástrojem stav_faktury (u vydané se příjem připíše na firemní účet, u přijaté se výdaj odečte z účtu, ze kterého ji platí).
+- Zákazník nezaplatil vydanou fakturu včas? Nabídni upomínku – nástroj pripravit_upominku ji připraví u Pošťáka (s fakturou v příloze) a uživatel ji odešle sám.
+- Faktury se nahrávají v tvém panelu (Kasa → Faktury) a faktury z e-mailu ti sám nosí Pošťák – uživatel je jen zkontroluje.
 - Částky piš s mezerami a „Kč“ (např. 12 500 Kč). Odpovídej krátce, bez tabulek a nadpisů, seznamy jako odrážky „- “.
 - Finanční nebo daňové rady nedávej – na to je účetní. Ty evidueš a hlídáš.`;
 
@@ -628,7 +733,20 @@ export const KASA_TOOLS: Anthropic.Beta.BetaTool[] = [
   },
 ];
 
+KASA_TOOLS.push({
+  name: 'pripravit_upominku',
+  description:
+    'Připraví upomínku k vydané faktuře po splatnosti: Pošťák ji uloží jako koncept (s fakturou v příloze) do „K odeslání“. Neodesílá – odešle ji uživatel sám.',
+  input_schema: {
+    type: 'object',
+    properties: { faktura: { type: 'string', description: 'Číslo faktury nebo její id z přehledu' } },
+    required: ['faktura'],
+    additionalProperties: false,
+  },
+});
+
 export const KASA_TOOL_LABELS: Record<string, string> = {
+  pripravit_upominku: '✉️ Píšu upomínku…',
   kasa_prehled: '💰 Dívám se do kasy…',
   zapsat_pohyb: '✍️ Zapisuji…',
   stav_faktury: '🧾 Upravuji fakturu…',
@@ -638,19 +756,41 @@ const WATCH_TEXT: Record<Hlidani, string> = { po_splatnosti: 'PO SPLATNOSTI', dn
 
 function invoiceLine(f: FakturaView): string {
   const due = f.dni === null ? '' : f.dni < 0 ? ` (${-f.dni} dní po splatnosti)` : f.dni > 0 ? ` (za ${f.dni} dní)` : '';
-  return `- [${f.id}] č. ${f.cislo || '?'} · ${f.zakaznik} · ${money(f.castka, f.mena)} · splatnost ${f.splatnost || '?'} · ${WATCH_TEXT[f.hlidani]}${due}${f.zaplacenoDne ? ` (zaplaceno ${f.zaplacenoDne})` : ''}`;
+  const dir = f.smer === 'prijata' ? `PŘIJATÁ od ${f.zakaznik} (platí uživatel z účtu ${UCTY[f.ucet ?? 'firemni'].toLowerCase()})` : `VYDANÁ pro ${f.zakaznik}`;
+  return `- [${f.id}] č. ${f.cislo || '?'} · ${dir} · ${money(f.castka, f.mena)} · splatnost ${f.splatnost || '?'} · ${WATCH_TEXT[f.hlidani]}${due}${f.zaplacenoDne ? ` (zaplaceno ${f.zaplacenoDne})` : ''}`;
+}
+
+/** Krátké shrnutí (pro Jarvise a podklady agentů). */
+export function kasaHead(v: KasaView): string {
+  const ucty = v.ucty.map((u) => `${u.nazev}: ${czk(u.zustatek)} (tento měsíc +${czk(u.mesic.prijmy)} / −${czk(u.mesic.vydaje)})`).join('; ');
+  const h = v.hlidani;
+  const k = v.kZaplaceni;
+  return `Kasa (dnes ${v.dnes}) – ${ucty}. Vydané faktury (platí se tobě): čeká ${h.ceka} (${czk(h.cekaCastka)}), z toho po splatnosti ${h.poSplatnosti} (${czk(h.poSplatnostiCastka)}), brzy splatné ${h.brzy}. Přijaté faktury (platíš ty): k zaplacení ${k.ceka} (${czk(k.cekaCastka)}), z toho po splatnosti ${k.poSplatnosti}, splatné do ${DUE_SOON_DAYS} dnů ${k.brzy}.${v.keKontrole.length ? ` Faktur od Pošťáka ke kontrole: ${v.keKontrole.length}.` : ''}`;
 }
 
 export async function kasaText(full: boolean): Promise<string> {
   const v = await kasaView();
-  const ucty = v.ucty.map((u) => `${u.nazev}: ${czk(u.zustatek)} (tento měsíc +${czk(u.mesic.prijmy)} / −${czk(u.mesic.vydaje)})`).join('; ');
-  const h = v.hlidani;
-  const head = `Kasa (dnes ${v.dnes}) – ${ucty}. Faktury: čeká ${h.ceka} (${czk(h.cekaCastka)}), z toho po splatnosti ${h.poSplatnosti} (${czk(h.poSplatnostiCastka)}), brzy splatné ${h.brzy}.`;
+  const head = kasaHead(v);
   if (!full) return head;
   const pohyby = v.pohyby.slice(0, 15).map((p) => `- ${p.datum} ${UCTY[p.ucet]} ${p.typ === 'prijem' ? '+' : '−'}${czk(p.castka)} ${p.popis}`);
   const faktury = v.faktury.filter((f) => f.stav !== 'storno').slice(0, 30).map(invoiceLine);
-  const zak = v.zakaznici.map((z) => `- ${z.nazev}${z.ico ? `, IČO ${z.ico}` : ''}${z.mesto ? `, ${z.mesto}` : ''} – faktur ${z.faktur}${z.dluzi ? `, dluží ${czk(z.dluzi)}` : ''}`);
-  return [head, 'Poslední pohyby:', ...(pohyby.length ? pohyby : ['(žádné)']), 'Faktury:', ...(faktury.length ? faktury : ['(žádné)']), 'Zákazníci:', ...(zak.length ? zak : ['(žádní)'])].join('\n');
+  const zak = v.zakaznici.map(
+    (z) => `- ${z.nazev}${z.ico ? `, IČO ${z.ico}` : ''}${z.mesto ? `, ${z.mesto}` : ''}${z.email ? `, ${z.email}` : ''} – faktur ${z.faktur}${z.dluzi ? `, dluží ti ${czk(z.dluzi)}` : ''}${z.platim ? `, máš mu zaplatit ${czk(z.platim)}` : ''}`,
+  );
+  return [head, 'Poslední pohyby:', ...(pohyby.length ? pohyby : ['(žádné)']), 'Faktury:', ...(faktury.length ? faktury : ['(žádné)']), 'Zákazníci a dodavatelé:', ...(zak.length ? zak : ['(žádní)'])].join('\n');
+}
+
+/** Najde fakturu podle id nebo čísla. */
+export async function najitFakturu(key: string): Promise<FakturaView> {
+  const v = await kasaView();
+  const hits = v.faktury.filter((f) => f.id === key || (f.cislo && f.cislo === key));
+  if (!hits.length) throw new Error(`Fakturu „${key}“ jsem nenašla.`);
+  if (hits.length > 1) throw new Error(`Číslo ${key} má víc faktur – použij id: ${hits.map((f) => `${f.id} (${f.zakaznik})`).join(', ')}.`);
+  return hits[0];
+}
+
+export async function zakaznikById(id: string): Promise<Zakaznik | null> {
+  return (await load()).zakaznici.find((z) => z.id === id) ?? null;
 }
 
 export async function runKasaTool(name: string, input: Record<string, unknown>): Promise<string> {
@@ -661,13 +801,18 @@ export async function runKasaTool(name: string, input: Record<string, unknown>):
     return `Zapsáno: ${UCTY[p.ucet]} ${p.typ === 'prijem' ? 'příjem' : 'výdaj'} ${czk(p.castka)} – ${p.popis} (${p.datum}). Zůstatek ${UCTY[p.ucet].toLowerCase()}: ${czk(v.ucty.find((u) => u.id === p.ucet)!.zustatek)}.`;
   }
   if (name === 'stav_faktury') {
-    const key = str(input.faktura, 40);
-    const v = await kasaView();
-    const hits = v.faktury.filter((f) => f.id === key || (f.cislo && f.cislo === key));
-    if (!hits.length) throw new Error(`Fakturu „${key}“ jsem nenašla.`);
-    if (hits.length > 1) throw new Error(`Číslo ${key} má víc faktur – použij id: ${hits.map((f) => `${f.id} (${f.zakaznik})`).join(', ')}.`);
-    const f = await updateInvoice(hits[0].id, { stav: input.stav });
-    return `Faktura ${f.cislo || f.id} má teď stav „${f.stav}“.${f.stav === 'zaplaceno' && f.mena === 'CZK' ? ` Na firemní účet přibylo ${czk(f.castka)}.` : ''}`;
+    const hit = await najitFakturu(str(input.faktura, 40));
+    const f = await updateInvoice(hit.id, { stav: input.stav });
+    const paid = f.stav === 'zaplaceno' && f.mena === 'CZK';
+    const move = smerOf(f) === 'prijata' ? `Z účtu ${UCTY[f.ucet ?? 'firemni'].toLowerCase()} odešlo ${czk(f.castka)}.` : `Na firemní účet přibylo ${czk(f.castka)}.`;
+    return `Faktura ${f.cislo || f.id} má teď stav „${f.stav}“.${paid ? ` ${move}` : ''}`;
+  }
+  if (name === 'pripravit_upominku') {
+    const hit = await najitFakturu(str(input.faktura, 40));
+    // Pošťák importuje Kasu – tady ho načteme až za běhu (jinak by se moduly načítaly do kruhu)
+    const { pripravitUpominku } = await import('./posta.ts');
+    const o = await pripravitUpominku(hit.id);
+    return `Upomínka je připravená u Pošťáka (NEODESLÁNO): ${o.komu}, „${o.predmet}“${o.prilohy?.length ? ', faktura v příloze' : ''}. Uživatel ji zkontroluje a odešle v panelu Pošťáka (K odeslání).`;
   }
   throw new Error(`Nástroj ${name} tu není.`);
 }

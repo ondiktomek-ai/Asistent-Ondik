@@ -229,7 +229,15 @@ export function AgentPanel({
                 ) : agent.id === 'klik' ? (
                   <KlikPanel serverOnline={serverOnline} />
                 ) : agent.id === 'kasa' ? (
-                  <KasaPanel kasa={kasa} serverOnline={serverOnline} reload={reloadKasa} />
+                  <KasaPanel
+                    kasa={kasa}
+                    serverOnline={serverOnline}
+                    reload={reloadKasa}
+                    onOpenPostak={() => {
+                      onPostaChange();
+                      onSelectAgent('postak');
+                    }}
+                  />
                 ) : agent.id === 'postak' ? (
                   <PostakPanel
                     serverOnline={serverOnline}

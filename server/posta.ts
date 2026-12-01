@@ -10,7 +10,7 @@ import { simpleParser, type AddressObject, type ParsedMail } from 'mailparser';
 import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { nowText } from './config.ts';
 import { readJson, writeJson } from './store.ts';
-import { addReview, readInvoice, saveUpload, uploadTypeOk } from './kasa.ts';
+import { addReview, czk, invoiceFile, kasaView, readInvoice, saveUpload, uploadTypeOk, zakaznikById } from './kasa.ts';
 import { centrum } from './posta-imap.ts';
 import { gmail, gmailThread } from './posta-gmail.ts';
 import { skola } from './posta-outlook.ts';
@@ -74,6 +74,8 @@ export function megaNeprectene(): number {
     obnovaBezi = true;
     naposledyAt = Date.now();
     void seznamZprav({ jenNeprectene: true, pocet: 25 })
+      // nová pošta: faktury rovnou Kase
+      .then((r) => hlidatFaktury(r.zpravy))
       .catch(() => {})
       .finally(() => (obnovaBezi = false));
   }
@@ -224,7 +226,9 @@ export interface Odpoved {
   vlakno: string | null;
   konceptId: string | null;
   /** kdo ji připravil */
-  pripravil: 'postak' | 'uzivatel';
+  pripravil: 'postak' | 'uzivatel' | 'kasa';
+  /** přílohy (zatím faktury z Kasy) */
+  prilohy?: { nazev: string; typ: string; fakturaId: string }[];
   vytvoreno: string;
 }
 
@@ -249,12 +253,16 @@ function checkAddresses(s: string, label: string) {
 
 async function compose(o: Odpoved): Promise<Buffer> {
   const from = await SCHRANKY[o.ucet].email();
+  const attachments = await Promise.all(
+    (o.prilohy ?? []).map(async (p) => ({ filename: p.nazev, contentType: p.typ, content: (await invoiceFile(p.fakturaId)).data })),
+  );
   return new MailComposer({
     from: from ?? undefined,
     to: o.komu,
     cc: o.kopie || undefined,
     subject: o.predmet,
     text: o.text,
+    ...(attachments.length ? { attachments } : {}),
     ...(o.inReplyTo ? { inReplyTo: o.inReplyTo, references: [...o.references, o.inReplyTo].join(' ') } : {}),
   })
     .compile()
@@ -278,6 +286,7 @@ export async function pripravitOdpoved(input: {
   text: string;
   citovat?: boolean;
   pripravil: Odpoved['pripravil'];
+  prilohy?: Odpoved['prilohy'];
 }): Promise<Odpoved> {
   const text = String(input.text ?? '').trim();
   if (!text) throw new Error('Chybí text odpovědi.');
@@ -318,6 +327,7 @@ export async function pripravitOdpoved(input: {
       vlakno: null,
       konceptId: null,
       pripravil: input.pripravil,
+      ...(input.prilohy?.length ? { prilohy: input.prilohy } : {}),
       vytvoreno: new Date().toISOString(),
     };
   }
@@ -376,23 +386,94 @@ export async function zahoditOdpoved(id: string) {
 
 // ---------------------------------------------------------------- faktury do Kasy
 
+const fileType = (p: Priloha) => (p.typ === 'application/octet-stream' && /\.pdf$/i.test(p.nazev) ? 'application/pdf' : p.typ);
+
 /** Příloha (PDF/obrázek) → Kasa ji přečte a dá mezi „faktury ke kontrole“. */
 export async function fakturaDoKasy(id: string, index: number) {
   const z = await precist(id);
   const p = z.prilohy[index];
   if (!p) throw new Error('Příloha nenalezena.');
-  const typ = p.typ === 'application/octet-stream' && /\.pdf$/i.test(p.nazev) ? 'application/pdf' : p.typ;
+  const typ = fileType(p);
   if (!uploadTypeOk(typ)) throw new Error(`„${p.nazev}“ není PDF ani obrázek – Kasa umí číst jen faktury v PDF nebo jako obrázek.`);
   const { data } = await priloha(id, index);
   const soubor = await saveUpload(data, typ, p.nazev);
   let navrh = null;
   let chyba: string | undefined;
   try {
-    navrh = await readInvoice(soubor);
+    const emaily = (await postaStav().catch(() => [])).map((u) => u.email).filter((e): e is string => !!e);
+    navrh = await readInvoice(soubor, { zdroj: `přišla e-mailem od ${z.od} <${z.odEmail}>, předmět „${z.predmet}“`, emaily });
   } catch (err) {
     chyba = `Fakturu se nepodařilo přečíst (${err instanceof Error ? err.message : err}) – vyplň údaje ručně.`;
   }
   return addReview({ soubor, navrh, chyba, zdroj: `${UCET_NAZEV[z.ucet]}: ${z.od} – ${z.predmet}` });
+}
+
+/**
+ * Pošťák sám pozná fakturu v nové poště a pošle ji Kase ke kontrole.
+ * Bere jen nepřečtené zprávy za posledních 7 dní s přílohou a „fakturním“ předmětem nebo názvem přílohy.
+ * Každou zprávu zkontroluje jen jednou; nejvýš 3 faktury najednou (každé přečtení stojí asi korunu).
+ */
+const INVOICE_RE = /faktur|invoice|da[nň]ov[ýy] doklad|vy[uú][cč]tov[aá]n|[uú][cč]tenk|receipt|z[aá]lohov|proforma|p[rř]edpis platby/i;
+const ZPRACOVANE = 'posta-faktury.json';
+
+export async function hlidatFaktury(zpravy: Zprava[]) {
+  if (process.env.POSTAK_FAKTURY === 'ne') return;
+  const done = await readJson<string[]>(ZPRACOVANE, []);
+  const seen = new Set(done);
+  const fresh = zpravy.filter((z) => z.prilohy && !seen.has(z.id) && Date.now() - Date.parse(z.datum) < 7 * 86_400_000);
+  let poslano = 0;
+  for (const z of fresh) {
+    seen.add(z.id);
+    if (poslano >= 3) break;
+    try {
+      const full = await precist(z.id);
+      const idx = full.prilohy.findIndex((p) => uploadTypeOk(fileType(p)) && (INVOICE_RE.test(p.nazev) || INVOICE_RE.test(full.predmet)));
+      if (idx < 0) continue;
+      const r = await fakturaDoKasy(z.id, idx);
+      poslano++;
+      console.log(`[pošťák] faktura z e-mailu → Kasa: ${full.od} – ${full.predmet}${r.navrh ? ` (${r.navrh.smer === 'prijata' ? 'k zaplacení' : 'vydaná'})` : ''}`);
+    } catch (err) {
+      console.warn('[pošťák] fakturu z e-mailu se nepodařilo předat Kase:', err instanceof Error ? err.message : err);
+    }
+  }
+  await writeJson(ZPRACOVANE, [...seen].slice(-1000));
+}
+
+/** Upomínka k vydané faktuře po splatnosti – připraví ji ke kontrole (s fakturou v příloze). Neodesílá. */
+export async function pripravitUpominku(fakturaId: string): Promise<Odpoved> {
+  const f = (await kasaView()).faktury.find((x) => x.id === fakturaId);
+  if (!f) throw new Error('Faktura neexistuje.');
+  if (f.smer !== 'vydana') throw new Error('Upomínka jde poslat jen k faktuře, kterou jsi vystavil ty.');
+  if (f.stav !== 'ceka') throw new Error('Faktura není nezaplacená – upomínka není potřeba.');
+  const z = await zakaznikById(f.zakaznikId);
+  if (!z?.email) throw new Error(`${z?.nazev ?? 'Zákazník'} nemá v Kase e-mail – doplň ho u zákazníka (Kasa → Zákazníci).`);
+  // schránka, ze které jde odesílat: Gmail, škola, nakonec Centrum (tam aspoň koncept)
+  const stav = await postaStav();
+  const ucet = (['gmail', 'skola', 'centrum'] as UcetId[]).find((id) => stav.find((u) => u.id === id)?.pripojeno);
+  if (!ucet) throw new Error('Není propojená žádná schránka – nastav ji u Pošťáka.');
+  const datum = (ymd: string) => (ymd ? new Date(`${ymd}T12:00:00`).toLocaleDateString('cs-CZ') : '');
+  const castka = f.mena === 'CZK' ? czk(f.castka) : `${f.castka.toLocaleString('cs-CZ')} ${f.mena}`;
+  const dni = f.dni !== null && f.dni < 0 ? -f.dni : 0;
+  const text = [
+    'Dobrý den,',
+    '',
+    `dovoluji si připomenout fakturu č. ${f.cislo || '–'} na částku ${castka} se splatností ${datum(f.splatnost)}${dni ? ` (${dni} ${dni === 1 ? 'den' : dni < 5 ? 'dny' : 'dní'} po splatnosti)` : ''}, kterou podle mých záznamů zatím nemám uhrazenou.`,
+    f.vs ? `Variabilní symbol: ${f.vs}` : '',
+    '',
+    `Fakturu přikládám. Pokud jste ji mezitím už zaplatili, považujte prosím tento e-mail za bezpředmětný.`,
+    '',
+    'Děkuji a přeji hezký den.',
+  ]
+    .filter((l, i, a) => l !== '' || a[i - 1] !== '')
+    .join('\n');
+  return pripravitOdpoved({
+    ucet,
+    komu: z.email,
+    predmet: `Upomínka – faktura č. ${f.cislo || ''}`.trim(),
+    text,
+    pripravil: 'kasa',
+    ...(f.soubor ? { prilohy: [{ nazev: f.soubor.name || `faktura-${f.cislo || f.id}.pdf`, typ: f.soubor.type, fakturaId: f.id }] } : {}),
+  });
 }
 
 // ---------------------------------------------------------------- Pošťák v chatu

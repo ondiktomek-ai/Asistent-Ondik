@@ -259,8 +259,24 @@ export default function App() {
   const kasaAlerts = useMemo(() => {
     if (!kasa) return [];
     const out: { id: string; text: string; detail: string }[] = [];
-    const overdue = kasa.faktury.filter((f) => f.hlidani === 'po_splatnosti');
-    const dueToday = kasa.faktury.filter((f) => f.hlidani === 'dnes');
+    // vydané: zákazník nezaplatil; přijaté: máš zaplatit (hlídáme i „brzy“ – do 3 dnů)
+    const overdue = kasa.faktury.filter((f) => f.smer === 'vydana' && f.hlidani === 'po_splatnosti');
+    const dueToday = kasa.faktury.filter((f) => f.smer === 'vydana' && f.hlidani === 'dnes');
+    const toPay = kasa.faktury.filter((f) => f.smer === 'prijata' && ['po_splatnosti', 'dnes', 'brzy'].includes(f.hlidani));
+    if (toPay.length) {
+      const late = toPay.filter((f) => f.hlidani === 'po_splatnosti').length;
+      const first = toPay[0];
+      out.push({
+        id: `kasa-zaplatit-${kasa.dnes}-${toPay.map((f) => f.id).join('-')}`,
+        text: toPay.length === 1 ? `Zaplatit: ${first.zakaznik}` : `Zaplatit ${toPay.length} faktury`,
+        detail:
+          toPay.length === 1
+            ? `${first.castka.toLocaleString('cs-CZ')} ${first.mena === 'CZK' ? 'Kč' : first.mena} · ${first.hlidani === 'po_splatnosti' ? `${-(first.dni ?? 0)} dní po splatnosti` : first.hlidani === 'dnes' ? 'splatná dnes' : `splatná za ${first.dni} dny`}`
+            : late
+              ? `${late}× po splatnosti – klikni pro přehled`
+              : 'Splatné do 3 dnů – klikni pro přehled',
+      });
+    }
     if (overdue.length)
       out.push({
         // nová faktura po splatnosti = nové upozornění (i když staré bylo odložené)

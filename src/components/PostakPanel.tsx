@@ -570,7 +570,8 @@ function OutboxItem({ o, reload, canSend }: { o: Odpoved; reload: () => Promise<
         <span>
           <i className="posta-dot" /> z {UCET_NAZEV[o.ucet]}
         </span>
-        <span>{o.pripravil === 'postak' ? '✍️ připravil Pošťák' : '✍️ napsal(a) jsi'}</span>
+        <span>{o.pripravil === 'postak' ? '✍️ připravil Pošťák' : o.pripravil === 'kasa' ? '💰 upomínka od Kasy' : '✍️ napsal(a) jsi'}</span>
+        {o.prilohy?.map((p) => <span key={p.fakturaId}>📎 {p.nazev}</span>)}
         {o.konceptId && <span>koncept je i ve schránce</span>}
       </div>
       <div className="kasa-form posta-out-form">

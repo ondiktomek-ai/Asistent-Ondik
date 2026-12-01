@@ -29,6 +29,7 @@ import {
   precist,
   priloha,
   pripravitOdpoved,
+  pripravitUpominku,
   resetPostaStav,
   seznamOdpovedi,
   seznamZprav,
@@ -300,6 +301,8 @@ async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 200, { ok: true });
   }
 
+  const up = p.match(/^\/api\/kasa\/faktury\/([a-f0-9]{8})\/upominka$/);
+  if (up && m === 'POST') return json(res, 200, await pripravitUpominku(up[1]));
   const id = p.match(/^\/api\/kasa\/(pohyby|faktury|zakaznici)\/([a-f0-9]{8})(\/soubor)?$/);
   if (!id) return json(res, 404, { error: 'Neznámá adresa.' });
   const [, kind, key, file] = id;

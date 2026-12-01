@@ -218,6 +218,9 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
   - *Školní Outlook* – přihlášení Microsoftem (OAuth + PKCE přes Microsoft Graph). Potřebuje vlastní
     registraci aplikace v Microsoft Entra (návod v panelu); škola může vyžadovat schválení správcem.
 - Faktura z přílohy → Kasa ji přečte a dá do **Faktury → Od Pošťáka ke kontrole**, ty ji jen potvrdíš.
+- **Sám:** každých ~10 minut projde novou nepřečtenou poštu (posledních 7 dní); zprávu s přílohou PDF/obrázek
+  a „fakturním“ předmětem nebo názvem přílohy (faktura, invoice, daňový doklad, vyúčtování, účtenka…)
+  pošle Kase ke kontrole – nejvýš 3 najednou, každou zprávu jen jednou. Vypnutí: `POSTAK_FAKTURY=ne`.
 
 ## Kasa – peníze, faktury, zákazníci
 
@@ -231,8 +234,15 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
   se přiřadí k existujícímu (podle IČO / názvu). Jde i *Zadat ručně*.
 - Hlídání splatnosti: *po splatnosti* (červeně), *splatná dnes / brzy* (do 3 dnů, žlutě),
   *čeká* (modře). Po splatnosti a splatné dnes vyskočí upozornění a bublina nad robotem Kasou.
-- **✓ Zaplaceno** u faktury v Kč zapíše příjem na firemní účet; **↺ Čeká** ho zase odebere.
-  Faktury v cizí měně se do zůstatku nepočítají.
+- Faktury jsou **📤 vydané** (zákazník platí tobě) a **📥 k zaplacení** (platíš ty – e-shopy, služby,
+  dodavatelé). Kasa při čtení pozná směr sama (a učí se z tvých vydaných faktur); ve formuláři ho jde
+  přepnout – protistrana se prohodí. U přijaté zvolíš, z kterého účtu platíš, a uvidíš číslo účtu a VS.
+- **✓ Zaplaceno** u faktury v Kč zapíše příjem na firemní účet (vydaná) nebo výdaj z vybraného účtu
+  (přijatá); **↺ Čeká** pohyb zase odebere. Faktury v cizí měně se do zůstatku nepočítají.
+- **✉️ Upomínka** u vydané faktury po splatnosti: Pošťák připraví slušnou upomínku s fakturou v příloze
+  do „K odeslání“ – zkontroluješ a odešleš. Jde to i přes chat s Kasou nebo Jarvise („připrav upomínku“).
+- Přijaté faktury hlídá Kasa 3 dny před splatností (upozornění „Zaplatit…“).
+- **Jarvis** v hlášení řekne, co je v poště k vyřízení, kdo ti dluží a co máš zaplatit (zůstatky jen ráno).
 - Kase můžeš i psát: „zapiš 250 Kč benzín, osobní“, „faktura 2026001 je zaplacená“,
   „kolik mi kdo dluží?“. Ondik a Jarvis jí můžou zadat úkol.
 - Data jsou jen na tvém počítači: `data/kasa.json`, soubory faktur v `data/faktury/`.

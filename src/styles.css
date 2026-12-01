@@ -5935,3 +5935,8 @@ button {
 .posta-inbox form.kasa-actions .kasa-search {
   flex: 1 1 100%;
 }
+
+/* --- Kasa: vydané / přijaté faktury --- */
+.kasa-dir button {
+  font-size: 13px;
+}

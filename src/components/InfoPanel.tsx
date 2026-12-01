@@ -218,6 +218,7 @@ const kc0 = (v: number) => `${Math.round(v).toLocaleString('cs-CZ')} Kč`;
 /** Bublina Kasy: kolik je k použití na osobním a firemním účtu a jak jsou na tom faktury. */
 function KasaBubble({ kasa, onOpen }: { kasa: KasaState; onOpen: () => void }) {
   const h = kasa.hlidani;
+  const k = kasa.kZaplaceni;
   const [osobni, firemni] = kasa.ucty;
   const nothingYet = !kasa.pohyby.length && !kasa.faktury.length;
   return (
@@ -247,6 +248,17 @@ function KasaBubble({ kasa, onOpen }: { kasa: KasaState; onOpen: () => void }) {
                 {h.poSplatnosti > 0 && h.ceka > h.poSplatnosti ? ` · čeká dalších ${h.ceka - h.poSplatnosti}` : ''}
               </span>
             )}
+            {k.ceka > 0 && (
+              <span className={`info-kasa-inv ${k.poSplatnosti ? 'bad' : k.brzy ? 'warn' : ''}`}>
+                💳{' '}
+                {k.poSplatnosti
+                  ? `zaplať: ${k.poSplatnosti}× po splatnosti (${kc0(k.poSplatnostiCastka)})`
+                  : k.brzy
+                    ? `zaplať brzy: ${k.brzy}×`
+                    : `k zaplacení ${k.ceka}× (${kc0(k.cekaCastka)})`}
+              </span>
+            )}
+            {kasa.keKontrole.length > 0 && <span className="info-kasa-inv warn">📥 {kasa.keKontrole.length}× faktura od Pošťáka ke kontrole</span>}
           </>
         )}
       </button>
