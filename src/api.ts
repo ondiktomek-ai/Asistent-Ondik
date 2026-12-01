@@ -629,6 +629,32 @@ export const saveSkolaKlientApi = (clientId: string, tenant: string) => request<
 export const startSkolaAuthApi = () => request<{ url: string }>('/api/posta/skola/start', { method: 'POST' });
 export const odpojitSkolaApi = () => request<{ ok: true }>('/api/posta/skola', { method: 'DELETE' });
 
+// --- Burzovní tabule ---
+
+export interface Titul {
+  id: string;
+  nazev: string;
+  popis: string;
+  symbol: string;
+  cena: number;
+  mena: string;
+  zmenaDen: number | null;
+  zmenaMesic: number | null;
+  cenaCzk: number | null;
+  czkPopis: string;
+  historie: { t: string; c: number }[];
+  cas: string | null;
+  otevreno: boolean;
+}
+
+export interface Trh {
+  tituly: Titul[];
+  aktualizovano: string;
+  chyba: string | null;
+}
+
+export const fetchTrh = () => request<Trh>('/api/trh');
+
 // --- Upozornění a Telegram ---
 
 export type KategorieUpozorneni = 'posta' | 'faktury' | 'kalendar' | 'mesto';

@@ -132,6 +132,27 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
   příčina (např. `ENOTFOUND` = DNS, `ETIMEDOUT` = vypršel čas, certifikát…), ne jen „fetch failed“.
 - **Log:** varování a chyby se zapisují do `data/log.txt` (při 1 MB se starý přesune do `log.old.txt`).
 
+## Vzhled a ovládání
+
+- **Horní lišta** v jednom řádku: vlevo logo, uprostřed **dok agentů** (ikonky v barvě agenta;
+  pulzuje = pracuje, odznak = něco čeká – 🔴 pošta k vyřízení, faktura po splatnosti…), vpravo 🔔,
+  Jarvis a **⋯** (porada, burza, celá obrazovka, den/noc).
+- **3D štítky** nad boxy jsou jen ikonky – jméno se vysune při najetí myší nebo výběru.
+- **Přehled vpravo** = karty bez nadpisů (malý štítek v rohu): Kasa, 📈 Burza, 📅 Dnes, stav a útrata
+  jako „pilulky“, plakátky. Když agenti pracují, nahoře běží „živě“ kdo co dělá.
+- **Telefon:** jedna lišta, dok agentů dole u palce, přehled tlačítkem 📊, plakátek sám nevyskakuje.
+- **Rychlost:** Jarvis, plakátky a panely agentů se načtou až při otevření; server posílá soubory
+  zkomprimované (Brotli/gzip) – hlavní soubor místo ~1,3 MB jen ~300 kB.
+
+## Burza – zlato, Amundi S&P 500, NVIDIA
+
+- **Burzovní tabule** stojí na náměstí (LED panel natočený ke kameře), karta 📈 je v přehledu.
+  Kliknutí = detail: cena, změna za den a za měsíc, graf za měsíc (najetím ukáže den a cenu),
+  přepočet do Kč (zlato za gram) a tabulka.
+- Zdroj: Yahoo Finance (veřejné rozhraní, bez účtu, zpoždění ~15 min), obnova po 10 minutách.
+  Symboly: `GC=F` (zlato, futures COMEX), `500.PA` (Amundi S&P 500 UCITS ETF, EUR), `NVDA`.
+  Jen přehled, ne investiční rada.
+
 ## Upozornění a Telegram
 
 - **🔔 v horní liště** = centrum upozornění: e-maily k vyřízení (🔴), faktury po splatnosti / k zaplacení

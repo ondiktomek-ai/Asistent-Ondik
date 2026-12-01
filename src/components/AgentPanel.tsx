@@ -1,17 +1,20 @@
-import { useState } from 'react';
+import { Suspense, lazy, useState } from 'react';
 import type { AgentDef, AgentStatus } from '../world/types';
 import { Robot } from './Robot';
 import { Chat } from './Chat';
 import type { ServerStatus } from '../api';
 import type { Newsroom } from '../hooks/useNewsroom';
-import { ReporterPanel } from './ReporterPanel';
-import { CalendarPanel } from './CalendarPanel';
-import { MaintenancePanel } from './MaintenancePanel';
-import { ResearchList } from './ResearchList';
-import { TeamPanel } from './TeamPanel';
-import { KlikPanel } from './KlikPanel';
-import { KasaPanel } from './KasaPanel';
-import { PostakPanel } from './PostakPanel';
+
+// panely agentů se načtou až při prvním otevření (rychlejší start městečka)
+const named = <K extends string>(load: () => Promise<Record<K, React.ComponentType<any>>>, key: K) => lazy(() => load().then((m) => ({ default: m[key] })));
+const ReporterPanel = named(() => import('./ReporterPanel'), 'ReporterPanel');
+const CalendarPanel = named(() => import('./CalendarPanel'), 'CalendarPanel');
+const MaintenancePanel = named(() => import('./MaintenancePanel'), 'MaintenancePanel');
+const ResearchList = named(() => import('./ResearchList'), 'ResearchList');
+const TeamPanel = named(() => import('./TeamPanel'), 'TeamPanel');
+const KlikPanel = named(() => import('./KlikPanel'), 'KlikPanel');
+const KasaPanel = named(() => import('./KasaPanel'), 'KasaPanel');
+const PostakPanel = named(() => import('./PostakPanel'), 'PostakPanel');
 import type { ChatAttachment, KasaState } from '../api';
 
 /** Agenti s druhou záložkou vedle chatu. */
@@ -210,6 +213,7 @@ export function AgentPanel({
                 </button>
               </div>
               <section className="chat-section">
+                <Suspense fallback={<p className="hint">Otevírám…</p>}>
                 {tab === 'chat' ? (
                   <Chat
                     key={agent.id}
@@ -256,6 +260,7 @@ export function AgentPanel({
                 ) : (
                   <CalendarPanel serverOnline={serverOnline} notice={calendarNotice} onStatusChange={onStatusChange} />
                 )}
+                </Suspense>
               </section>
               <details className="about">
                 <summary>O agentovi</summary>

@@ -12,6 +12,11 @@ import { B, C, S } from './props';
 import { Stall } from './Stall';
 import { TownLife } from './TownLife';
 import { FLOWER_GAPS, STALLS, flowerBedAngle } from './town';
+import { MarketBoard } from './MarketBoard';
+import type { Trh } from '../api';
+
+/** Místo burzovní tabule: jeden ze záhonů (ten se tam pak nekreslí). */
+const BOARD_GAP = FLOWER_GAPS[0];
 
 interface World3DProps {
   time: Date;
@@ -30,6 +35,9 @@ interface World3DProps {
   onTownSummary?: (items: { id: string; icon: string; text: string }[]) => void;
   /** Jarvis zrovna mluví/poslouchá – holo nad podstavcem na radnici se rozzáří. */
   jarvis?: boolean;
+  /** ceny pro burzovní tabuli na náměstí */
+  trh?: Trh | null;
+  onOpenMarket?: () => void;
 }
 
 /** Výchozí pohled na celé městečko; na úzké (telefonní) obrazovce víc z dálky. */
@@ -37,7 +45,22 @@ function overview(aspect: number) {
   return aspect < 0.85 ? { height: 44, dist: 40 } : { height: 19, dist: 24 };
 }
 
-export function World3D({ time, lightMode, selectedId, onSelect, busy, busyLabels = {}, meetingId, meetingActive, onMeetingEnd, robotNotes = {}, onTownSummary, jarvis = false }: World3DProps) {
+export function World3D({
+  time,
+  lightMode,
+  selectedId,
+  onSelect,
+  busy,
+  busyLabels = {},
+  meetingId,
+  meetingActive,
+  onMeetingEnd,
+  robotNotes = {},
+  onTownSummary,
+  jarvis = false,
+  trh = null,
+  onOpenMarket,
+}: World3DProps) {
   const darkness = darknessFor(time, lightMode);
   const night = darkness > 0.5;
   const [initial] = useState(() => overview(window.innerWidth / Math.max(1, window.innerHeight - 120)));
@@ -64,6 +87,8 @@ export function World3D({ time, lightMode, selectedId, onSelect, busy, busyLabel
         robotNotes={robotNotes}
         onTownSummary={onTownSummary}
         jarvis={jarvis}
+        trh={trh}
+        onOpenMarket={onOpenMarket}
       />
     </Canvas>
   );
@@ -83,7 +108,11 @@ function Scene({
   robotNotes = {},
   onTownSummary,
   jarvis,
+  trh,
+  onOpenMarket,
 }: {
+  trh: Trh | null;
+  onOpenMarket?: () => void;
   time: Date;
   darkness: number;
   night: boolean;
@@ -155,6 +184,12 @@ function Scene({
         <Stall key={st.id} stall={st} />
       ))}
 
+      {(() => {
+        const a = flowerBedAngle(BOARD_GAP);
+        const r = (TOWN_HALL_RADIUS + RING_RADIUS) / 2 + 0.6;
+        return <MarketBoard position={[Math.sin(a) * r, 0, Math.cos(a) * r]} trh={trh} onOpen={() => onOpenMarket?.()} />;
+      })()}
+
       <TownLife night={night} busy={busy} busyLabels={busyLabels} meetingId={meetingId} onMeetingEnd={onMeetingEnd} onSelect={select} notes={robotNotes} onSummary={onTownSummary} />
 
       <OrbitControls
@@ -209,7 +244,7 @@ function Ground({ night }: { night: boolean }) {
         );
       })}
       {/* záhony v mezerách, kde nejsou stánky */}
-      {FLOWER_GAPS.map((k) => {
+      {FLOWER_GAPS.filter((k) => k !== BOARD_GAP).map((k) => {
         const a = flowerBedAngle(k);
         const r = (TOWN_HALL_RADIUS + RING_RADIUS) / 2 + 0.3;
         return (

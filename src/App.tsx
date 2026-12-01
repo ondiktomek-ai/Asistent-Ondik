@@ -1,5 +1,7 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  fetchTrh,
+  type Trh,
   fetchBitStatus,
   fetchTeam,
   startUpdate,
@@ -28,23 +30,25 @@ import { useNewsroom } from './hooks/useNewsroom';
 import { useReminders } from './hooks/useReminders';
 import { NewsBar } from './components/NewsBar';
 import { InfoPanel, type TownItem } from './components/InfoPanel';
-import { JarvisOverlay, type JarvisPhase } from './jarvis/JarvisOverlay';
+import type { JarvisPhase } from './jarvis/JarvisOverlay';
 import { loadAutopilot, takeMorningBriefing, takeStartGreeting } from './jarvis/autopilot';
 import { Speaker, loadSettings as loadVoiceSettings, loadVoices, pickVoice } from './jarvis/speech';
-import { ResearchPosterView } from './components/ResearchPosterView';
-import { DigestPoster } from './components/DigestPoster';
-import { AGENTS, AGENT_BY_ID } from './world/agents';
+import { AGENT_BY_ID } from './world/agents';
 import { isVacantId } from './world/layout';
 import { World3D } from './world3d/World3D';
 import { AgentPanel } from './components/AgentPanel';
 import { NotifCenter } from './components/NotifCenter';
+import { AgentDock, MoreMenu } from './components/Hud';
 import { useClock, type LightMode } from './hooks/useClock';
 
-const LIGHT_MODES: { id: LightMode; label: string }[] = [
-  { id: 'auto', label: 'Auto' },
-  { id: 'day', label: '☀️ Den' },
-  { id: 'night', label: '🌙 Noc' },
-];
+// větší kusy se načtou až ve chvíli, kdy jsou potřeba (rychlejší start, hlavně na telefonu)
+const JarvisOverlay = lazy(() => import('./jarvis/JarvisOverlay').then((m) => ({ default: m.JarvisOverlay })));
+const ResearchPosterView = lazy(() => import('./components/ResearchPosterView').then((m) => ({ default: m.ResearchPosterView })));
+const DigestPoster = lazy(() => import('./components/DigestPoster').then((m) => ({ default: m.DigestPoster })));
+const MarketView = lazy(() => import('./components/Market').then((m) => ({ default: m.MarketView })));
+
+/** Úzká obrazovka (telefon) – jiné rozvržení a méně vyskakování. */
+const narrow = () => window.matchMedia('(max-width: 900px)').matches;
 
 export default function App() {
   const time = useClock();
@@ -436,6 +440,36 @@ export default function App() {
   // --- co se děje v městečku (pro informační panel) ---
   const [town, setTown] = useState<TownItem[]>([]);
 
+  // --- Burzovní tabule: zlato, Amundi S&P 500, NVIDIA (obnova po 10 min) ---
+  const [trh, setTrh] = useState<Trh | null>(null);
+  const [marketOpen, setMarketOpen] = useState(false);
+  useEffect(() => {
+    if (!serverOnline) return;
+    const load = () =>
+      fetchTrh()
+        .then(setTrh)
+        .catch(() => {});
+    load();
+    const t = setInterval(load, 10 * 60_000);
+    return () => clearInterval(t);
+  }, [serverOnline]);
+
+  // --- telefon: přehled (Kasa, trh, dnes…) jako vysouvací list ---
+  const [infoOpen, setInfoOpen] = useState(false);
+  const openAgent = useCallback((id: string | null) => {
+    setInfoOpen(false);
+    setSelectedId(id);
+  }, []);
+  const badges = useMemo<Record<string, { n: number; bad?: boolean }>>(
+    () => ({
+      postak: { n: (posta?.mega ?? 0) + (posta?.odpovedi ?? 0), bad: !!posta?.mega },
+      kasa: { n: kasaAlerts.length + (kasa?.keKontrole.length ?? 0), bad: kasaAlerts.length > 0 },
+      bit: { n: visibleAlerts.length },
+      chronos: { n: reminders.length, bad: reminders.length > 0 },
+    }),
+    [posta?.mega, posta?.odpovedi, kasaAlerts.length, kasa?.keKontrole.length, visibleAlerts.length, reminders.length],
+  );
+
   const [poster, setPoster] = useState<Digest | null>(null);
   const autoClose = useRef<ReturnType<typeof setTimeout> | null>(null);
   const closePoster = useCallback(() => {
@@ -461,7 +495,8 @@ export default function App() {
     } catch {
       // bez úložiště prostě ukážeme
     }
-    if (seen === latest.id || Date.now() - Date.parse(latest.createdAt) > 70 * 60_000) return;
+    // na telefonu plakátek sám nevyskakuje (přes celou obrazovku by překážel) – je v pásu zpráv
+    if (seen === latest.id || Date.now() - Date.parse(latest.createdAt) > 70 * 60_000 || narrow()) return;
     try {
       localStorage.setItem(KEY, latest.id);
     } catch {
@@ -490,59 +525,40 @@ export default function App() {
   }, [openJarvis]);
 
   return (
-    <div className="app">
+    <div className={`app${selected || isVacantId(selectedId) ? ' has-panel' : ''}${infoOpen ? ' info-open' : ''}`}>
       <header className="hud">
-        <div className="brand">
+        <div className="brand" title="OndiVerse – tvůj tým AI agentů">
           <span className="logo">🏙️</span>
-          <div>
-            <h1>OndiVerse</h1>
-            <span className="subtitle">Tvůj tým AI agentů</span>
-          </div>
+          <h1>OndiVerse</h1>
         </div>
-        <nav className="roster" aria-label="Agenti">
-          {AGENTS.map((a) => (
-            <button
-              key={a.id}
-              className={`chip${selectedId === a.id ? ' active' : ''}`}
-              style={{ ['--accent' as string]: a.color }}
-              onClick={() => setSelectedId(selectedId === a.id ? null : a.id)}
-            >
-              <span className="dot" />
-              {a.name}
-            </button>
-          ))}
-        </nav>
+        <AgentDock selectedId={selectedId} busy={allBusy} badges={badges} onSelect={(id) => openAgent(selectedId === id ? null : id)} />
         <div className="hud-right">
-          {serverOnline && <NotifCenter stav={upozorneni} reload={reloadUpozorneni} onSelect={setSelectedId} />}
-          <button className={`jarvis-btn${jarvisOpen ? ' on' : ''}`} onClick={() => openJarvis()} title="Jarvis: mluvené hlášení a hlasový rozhovor">
-            <span className="jarvis-btn-orb" aria-hidden />
-            Jarvis
-          </button>
-          <button className="meeting-btn" onClick={startMeeting} disabled={meetingActive} title="Všichni roboti se sejdou na radnici">
-            {meetingActive ? '🏛️ Porada probíhá…' : '🏛️ Svolat poradu'}
-          </button>
-          <div className="segmented" role="group" aria-label="Osvětlení">
-            {LIGHT_MODES.map((m) => (
-              <button key={m.id} className={lightMode === m.id ? 'active' : ''} onClick={() => setLightMode(m.id)}>
-                {m.label}
-              </button>
-            ))}
-          </div>
-          <button
-            className="icon-btn"
-            onClick={toggleFullscreen}
-            title={fullscreen ? 'Ukončit celou obrazovku (Esc)' : 'Celá obrazovka'}
-            aria-label={fullscreen ? 'Ukončit celou obrazovku' : 'Celá obrazovka'}
-          >
-            {fullscreen ? '🗗' : '⛶'}
-          </button>
           <time className="clock">{time.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}</time>
+          {serverOnline && (
+            <button className={`icon-btn hud-overview${infoOpen ? ' on' : ''}`} onClick={() => setInfoOpen((v) => !v)} title="Přehled" aria-label="Přehled">
+              📊
+            </button>
+          )}
+          {serverOnline && <NotifCenter stav={upozorneni} reload={reloadUpozorneni} onSelect={openAgent} />}
+          <button className={`jarvis-btn${jarvisOpen ? ' on' : ''}`} onClick={() => openJarvis()} title="Jarvis: mluvené hlášení a hlasový rozhovor (J)">
+            <span className="jarvis-btn-orb" aria-hidden />
+            <span className="jarvis-btn-text">Jarvis</span>
+          </button>
+          <MoreMenu
+            lightMode={lightMode}
+            onLightMode={setLightMode}
+            meetingActive={meetingActive}
+            onMeeting={startMeeting}
+            fullscreen={fullscreen}
+            onFullscreen={toggleFullscreen}
+            onMarket={trh?.tituly.length ? () => setMarketOpen(true) : undefined}
+          />
         </div>
       </header>
 
-      <main className={`stage${selected || isVacantId(selectedId) ? ' panel-open' : ''}`}>
+      <main className={`stage${selected || isVacantId(selectedId) ? ' panel-open' : ''}${infoOpen ? ' info-open' : ''}`}>
         <div className="world-wrap">
-          <World3D time={time} lightMode={lightMode} selectedId={selectedId} onSelect={setSelectedId}
+          <World3D time={time} lightMode={lightMode} selectedId={selectedId} onSelect={setSelectedId} trh={trh} onOpenMarket={() => setMarketOpen(true)}
             busy={allBusy}
             busyLabels={busyLabels}
             meetingId={meetingId}
@@ -553,9 +569,12 @@ export default function App() {
             jarvis={!!jarvisState && jarvisState.phase !== 'idle' && jarvisState.phase !== 'error'}
           />
           <div className="world-hint">Táhni = otočit · kolečko = přiblížit · klik na box = detail</div>
-          {research && <ResearchPosterView poster={research} onClose={() => setResearch(null)} />}
+          <Suspense fallback={null}>
+            {research && <ResearchPosterView poster={research} onClose={() => setResearch(null)} />}
+            {poster && !jarvisOpen && <DigestPoster digest={poster} onClose={closePoster} />}
+            {marketOpen && trh && <MarketView trh={trh} onClose={() => setMarketOpen(false)} />}
+          </Suspense>
           <NewsBar newsroom={newsroom} serverOnline={serverOnline} onOpenEcho={() => setSelectedId('echo')} />
-          {poster && !jarvisOpen && <DigestPoster digest={poster} onClose={closePoster} />}
           {(reminders.length > 0 || visibleAlerts.length > 0 || visibleKasaAlerts.length > 0) && (
             <div className="reminders" role="status">
               {visibleKasaAlerts.map((a) => (
@@ -627,9 +646,12 @@ export default function App() {
           teamActive={teamActive}
           spend={spend}
           kasa={kasa}
-          onSelect={setSelectedId}
-          onOpenPoster={() => openPoster()}
-          onOpenResearch={openResearch}
+          trh={trh}
+          onOpenMarket={() => (setInfoOpen(false), setMarketOpen(true))}
+          onSelect={openAgent}
+          onOpenPoster={() => (setInfoOpen(false), openPoster())}
+          onOpenResearch={(id) => (setInfoOpen(false), openResearch(id))}
+          onClose={() => setInfoOpen(false)}
         />
         <AgentPanel
           agent={selected}
@@ -665,13 +687,9 @@ export default function App() {
         </div>
       )}
       {jarvisOpen && (
-        <JarvisOverlay
-          auto={jarvisAuto}
-          serverOnline={serverOnline}
-          onClose={() => setJarvisOpen(false)}
-          onPhase={onJarvisPhase}
-          onOpenResearch={openResearch}
-        />
+        <Suspense fallback={<div className="lazy-loading">Jarvis se probouzí…</div>}>
+          <JarvisOverlay auto={jarvisAuto} serverOnline={serverOnline} onClose={() => setJarvisOpen(false)} onPhase={onJarvisPhase} onOpenResearch={openResearch} />
+        </Suspense>
       )}
     </div>
   );

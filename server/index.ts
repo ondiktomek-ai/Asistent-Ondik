@@ -13,6 +13,7 @@ import { readFile, rm, stat, writeFile, mkdir } from 'node:fs/promises';
 import { timingSafeEqual } from 'node:crypto';
 import path from 'node:path';
 import { networkInterfaces } from 'node:os';
+import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib';
 import Anthropic from '@anthropic-ai/sdk';
 import { CHAT_AGENTS, MODEL, apiKeyConfigured, chatWithAgent, clearHistory, getHistory, isBusy } from './ondik.ts';
 import { digestState, generateDigest, getDigest, latestNews, startReporter } from './reporter.ts';
@@ -42,6 +43,7 @@ import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
 import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
 import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
+import { getTrh } from './trh.ts';
 import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
 import { agenda } from './calendar.ts';
 import { deletePoster, getPoster, listPosters } from './lexa.ts';
@@ -545,6 +547,9 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
   }
 
+  // --- Burzovní tabule ---
+  if (url.pathname === '/api/trh') return json(res, 200, await getTrh(url.searchParams.has('ted')));
+
   // --- Upozornění a Telegram ---
   if (url.pathname === '/api/upozorneni' && req.method === 'GET') return json(res, 200, { ...(await upozorneniStav()), telegram: await telegramStav() });
   if (url.pathname === '/api/upozorneni/precteno' && req.method === 'POST') {
@@ -717,7 +722,23 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   res.end();
 }
 
-async function serveStatic(res: ServerResponse, url: URL) {
+/** Zkomprimované textové soubory (Brotli/gzip) – zkomprimují se jednou a drží v paměti. */
+const COMPRESSIBLE = new Set(['.html', '.js', '.css', '.svg', '.json', '.webmanifest', '.txt']);
+const packed = new Map<string, { mtime: number; br: Buffer; gz: Buffer }>();
+
+function compressed(file: string, mtime: number, data: Buffer) {
+  const hit = packed.get(file);
+  if (hit && hit.mtime === mtime) return hit;
+  const entry = {
+    mtime,
+    br: brotliCompressSync(data, { params: { [zlibConstants.BROTLI_PARAM_QUALITY]: 9, [zlibConstants.BROTLI_PARAM_SIZE_HINT]: data.length } }),
+    gz: gzipSync(data, { level: 9 }),
+  };
+  packed.set(file, entry);
+  return entry;
+}
+
+async function serveStatic(req: IncomingMessage, res: ServerResponse, url: URL) {
   let pathname: string;
   try {
     pathname = decodeURIComponent(url.pathname);
@@ -735,10 +756,19 @@ async function serveStatic(res: ServerResponse, url: URL) {
   try {
     const data = await readFile(file);
     const ext = path.extname(file);
-    res.writeHead(200, {
+    const headers: Record<string, string | number> = {
       'Content-Type': MIME[ext] ?? 'application/octet-stream',
       'Cache-Control': file.includes(`${path.sep}assets${path.sep}`) ? 'public, max-age=31536000, immutable' : 'no-cache',
-    });
+      Vary: 'Accept-Encoding',
+    };
+    const accept = String(req.headers['accept-encoding'] ?? '');
+    if (COMPRESSIBLE.has(ext) && data.length > 1024 && /\b(br|gzip)\b/.test(accept)) {
+      const c = compressed(file, (await stat(file)).mtimeMs, data);
+      const br = /\bbr\b/.test(accept);
+      res.writeHead(200, { ...headers, 'Content-Encoding': br ? 'br' : 'gzip', 'Content-Length': (br ? c.br : c.gz).length });
+      return res.end(br ? c.br : c.gz);
+    }
+    res.writeHead(200, headers);
     res.end(data);
   } catch {
     res.writeHead(404, { 'Content-Type': 'text/plain; charset=utf-8' });
@@ -767,7 +797,7 @@ const server = createServer(async (req, res) => {
   res.setHeader('Referrer-Policy', 'no-referrer');
   try {
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
-    else await serveStatic(res, url);
+    else await serveStatic(req, res, url);
   } catch (err) {
     console.error(err);
     if (!res.headersSent) json(res, 500, { error: 'Chyba serveru.' });

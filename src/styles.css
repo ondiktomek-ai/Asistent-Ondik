@@ -6103,3 +6103,851 @@ button {
 .notif-settings .kasa-row label {
   flex: 1;
 }
+
+/* =====================================================================
+   VZHLED 2.0 – štíhlá lišta, dok agentů, karty místo nadpisů, burza
+   ===================================================================== */
+:root {
+  --glass: rgba(20, 26, 46, 0.72);
+  --radius: 14px;
+  --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+}
+
+/* --- horní lišta: jeden řádek --- */
+.hud {
+  flex-wrap: nowrap;
+  gap: 14px;
+  padding: 8px 16px;
+  min-height: 58px;
+  background: linear-gradient(180deg, rgba(22, 28, 49, 0.98), rgba(15, 20, 36, 0.98));
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.03), 0 8px 24px rgba(0, 0, 0, 0.25);
+  position: relative;
+  z-index: 40;
+}
+
+.brand h1 {
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+  background: linear-gradient(90deg, #fff, #ffd77a);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+.logo {
+  font-size: 24px;
+}
+
+.hud-right {
+  gap: 8px;
+  margin-left: auto;
+}
+
+.icon-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.03);
+  display: inline-grid;
+  place-items: center;
+}
+
+.icon-btn.on {
+  color: var(--text);
+  border-color: var(--gold);
+  background: rgba(245, 184, 61, 0.12);
+}
+
+.hud-overview {
+  display: none;
+}
+
+/* --- dok agentů --- */
+.dock {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 4px;
+  border-radius: 16px;
+  background: rgba(0, 0, 0, 0.22);
+  border: 1px solid rgba(255, 255, 255, 0.05);
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  margin: 0 auto;
+}
+
+.dock::-webkit-scrollbar {
+  display: none;
+}
+
+.dock-item {
+  position: relative;
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-width: 58px;
+  padding: 4px 6px 3px;
+  border: 0;
+  border-radius: 12px;
+  background: transparent;
+  color: var(--muted);
+  cursor: pointer;
+  transition: background 0.15s, color 0.15s, transform 0.15s;
+}
+
+.dock-item:hover {
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text);
+}
+
+.dock-item.active {
+  background: color-mix(in srgb, var(--accent) 20%, transparent);
+  color: var(--text);
+}
+
+.dock-icon {
+  width: 30px;
+  height: 30px;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  font-size: 16px;
+  background: radial-gradient(circle at 35% 30%, color-mix(in srgb, var(--accent) 55%, #fff 0%), color-mix(in srgb, var(--accent) 30%, #10142a));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 55%, transparent);
+  transition: transform 0.15s, box-shadow 0.15s;
+}
+
+.dock-item:hover .dock-icon,
+.dock-item.active .dock-icon {
+  transform: translateY(-1px) scale(1.06);
+  box-shadow: 0 0 0 2px var(--accent), 0 0 14px color-mix(in srgb, var(--accent) 60%, transparent);
+}
+
+.dock-item.busy .dock-icon {
+  animation: dock-pulse 1.6s ease-in-out infinite;
+}
+
+@keyframes dock-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent);
+  }
+  50% {
+    box-shadow: 0 0 0 2px var(--accent), 0 0 0 6px color-mix(in srgb, var(--accent) 0%, transparent);
+  }
+}
+
+.dock-name {
+  font-size: 11px;
+  font-weight: 600;
+  line-height: 1.1;
+  white-space: nowrap;
+}
+
+.dock-badge {
+  position: absolute;
+  top: 0;
+  right: 8px;
+  min-width: 17px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: #f5b83d;
+  color: #1d1400;
+  font-size: 10.5px;
+  font-weight: 800;
+  line-height: 17px;
+  box-shadow: 0 0 0 2px #151a2c;
+}
+
+.dock-badge.bad {
+  background: #ff5f6d;
+  color: #fff;
+}
+
+/* --- menu ⋯ --- */
+.more {
+  position: relative;
+}
+
+.more-pop {
+  position: absolute;
+  top: calc(100% + 10px);
+  right: 0;
+  z-index: 60;
+  min-width: 250px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 8px;
+  border-radius: var(--radius);
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.more-pop > button {
+  padding: 9px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.more-pop > button:hover:not(:disabled) {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.more-pop > button:disabled {
+  color: var(--muted);
+}
+
+.more-seg {
+  display: flex;
+  gap: 3px;
+  margin-top: 4px;
+  padding: 3px;
+  border-radius: 10px;
+  background: var(--bg);
+  border: 1px solid var(--line);
+}
+
+.more-seg button {
+  flex: 1;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.more-seg button.active {
+  background: var(--bg-2);
+  color: var(--text);
+}
+
+.lazy-loading {
+  position: fixed;
+  inset: 0;
+  z-index: 90;
+  display: grid;
+  place-items: center;
+  background: rgba(5, 8, 18, 0.7);
+  color: #8fe8ff;
+  font-size: 15px;
+}
+
+/* --- přehled vpravo: karty místo nadpisů --- */
+.infopanel {
+  background: linear-gradient(180deg, #131930, #0f1426);
+}
+
+.info-head {
+  align-items: center;
+}
+
+.info-close {
+  display: none;
+}
+
+.info-body {
+  gap: 10px;
+}
+
+.info-body h3 {
+  display: none;
+}
+
+.icard {
+  position: relative;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 24px 12px 11px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.015));
+  color: inherit;
+  text-align: left;
+  font: inherit;
+}
+
+button.icard {
+  cursor: pointer;
+  transition: border-color 0.15s, transform 0.15s;
+}
+
+button.icard:hover {
+  border-color: rgba(255, 255, 255, 0.16);
+}
+
+.icard-tag {
+  position: absolute;
+  top: 7px;
+  left: 12px;
+  font-size: 10.5px;
+  font-weight: 600;
+  letter-spacing: 0.3px;
+  color: #6f7a96;
+}
+
+.icard .hint {
+  margin: 0;
+  font-size: 12.5px;
+}
+
+.kasa-card {
+  border-color: color-mix(in srgb, #34c47c 30%, transparent);
+  background:
+    radial-gradient(circle at 100% 0%, color-mix(in srgb, #34c47c 16%, transparent), transparent 65%),
+    linear-gradient(180deg, rgba(255, 255, 255, 0.035), rgba(255, 255, 255, 0.01));
+}
+
+.kasa-accs {
+  display: flex;
+  gap: 18px;
+}
+
+.info-kasa-acc strong {
+  font-size: 17px;
+}
+
+.info-kasa-inv {
+  font-size: 12px;
+}
+
+.info-live {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.info-live button {
+  width: 100%;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 7px 10px;
+  border-radius: 10px;
+  border: 1px solid color-mix(in srgb, #8fe8ff 25%, transparent);
+  background: rgba(143, 232, 255, 0.06);
+  color: inherit;
+  font-size: 12.5px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.live-dot {
+  width: 7px;
+  height: 7px;
+  flex: none;
+  border-radius: 50%;
+  background: #8fe8ff;
+  animation: blink 1.4s ease-in-out infinite;
+}
+
+.dnes-card .info-agenda {
+  margin: 0;
+}
+
+.dnes-card .info-agenda button {
+  display: flex;
+  gap: 10px;
+  width: 100%;
+  padding: 3px 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 13px;
+  text-align: left;
+  cursor: pointer;
+}
+
+.info-town {
+  list-style: none;
+  margin: 2px 0 0;
+  padding: 6px 0 0;
+  border-top: 1px dashed rgba(255, 255, 255, 0.08);
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.info-pills {
+  display: flex;
+  gap: 6px;
+  flex-wrap: wrap;
+}
+
+.pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: rgba(255, 255, 255, 0.03);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.pill.ok {
+  border-color: color-mix(in srgb, #34c47c 40%, transparent);
+  color: #9ee8bd;
+}
+
+.pill.warn {
+  border-color: color-mix(in srgb, #f5b83d 50%, transparent);
+  color: #ffd77a;
+}
+
+.pill .spend-bars {
+  width: 44px;
+  height: 14px;
+  flex: none;
+}
+
+.info-tiles {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 6px;
+}
+
+/* --- burza: karta a řádky --- */
+.trh-card {
+  gap: 4px;
+}
+
+.ticker {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  padding: 3px 0;
+}
+
+.ticker + .ticker {
+  border-top: 1px solid rgba(255, 255, 255, 0.05);
+}
+
+.ticker-name {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.ticker-name i,
+.market-item h3 i {
+  width: 4px;
+  height: 14px;
+  flex: none;
+  border-radius: 2px;
+}
+
+.ticker-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.15;
+}
+
+.ticker-price strong {
+  font-size: 13.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.chg {
+  font-size: 11px;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.chg.up {
+  color: #4fd18b;
+}
+
+.chg.down {
+  color: #ff7a85;
+}
+
+.chg.flat {
+  color: var(--muted);
+}
+
+.spark {
+  display: block;
+}
+
+.trh-stale {
+  font-size: 10.5px;
+  color: #ffd77a;
+}
+
+/* --- burza: detail s grafy --- */
+.market-backdrop {
+  position: absolute;
+  inset: 0;
+  z-index: 30;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(5, 8, 18, 0.55);
+  backdrop-filter: blur(3px);
+}
+
+.market {
+  width: min(980px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 18px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  box-shadow: var(--shadow);
+}
+
+.market-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+}
+
+.market-head h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.market-head small {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.market-head .panel-close {
+  position: static;
+}
+
+.market-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  gap: 12px;
+}
+
+.market-item {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border-radius: var(--radius);
+  border: 1px solid rgba(255, 255, 255, 0.06);
+  background: var(--bg-2);
+}
+
+.market-item-head {
+  display: flex;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.market-item h3 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 15px;
+}
+
+.market-item-head small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.market-price {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  line-height: 1.2;
+}
+
+.market-price strong {
+  font-size: 19px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-price small {
+  color: var(--muted);
+  font-size: 10.5px;
+}
+
+.mchart {
+  position: relative;
+}
+
+.mchart svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  touch-action: none;
+}
+
+.mgrid {
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1;
+}
+
+.maxis {
+  fill: #7f8aa8;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.mcross {
+  stroke: rgba(255, 255, 255, 0.35);
+  stroke-width: 1;
+  stroke-dasharray: 3 3;
+}
+
+.mtip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(13, 17, 32, 0.94);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.mtip span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.market-czk {
+  margin: 0;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.market-table summary {
+  cursor: pointer;
+  color: var(--muted);
+  font-size: 12.5px;
+}
+
+.market-table table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.market-table th,
+.market-table td {
+  padding: 5px 6px;
+  text-align: right;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.06);
+}
+
+.market-table th:first-child,
+.market-table td:first-child {
+  text-align: left;
+}
+
+.market-note {
+  margin: 0;
+  font-size: 11.5px;
+}
+
+/* --- připomínky: menší, vlevo nahoře, nezakrývají střed městečka --- */
+.reminders {
+  left: 14px;
+  right: auto;
+  top: 12px;
+  transform: none;
+  width: min(360px, calc(100% - 28px));
+  gap: 6px;
+}
+
+.reminder {
+  backdrop-filter: blur(6px);
+  box-shadow: var(--shadow);
+}
+
+/* --- panel agenta: menší hlavička, víc místa pro obsah --- */
+.panel-head {
+  gap: 12px;
+  padding-bottom: 10px;
+}
+
+.panel-avatar {
+  width: 52px;
+  height: 68px;
+}
+
+.panel-head h2 {
+  font-size: 21px;
+}
+
+/* --- telefon --- */
+@media (max-width: 900px) {
+  .hud {
+    gap: 8px;
+    padding: 6px 10px;
+    min-height: 52px;
+  }
+  .brand h1 {
+    display: none;
+  }
+  .hud .clock {
+    display: inline;
+    font-size: 15px;
+  }
+  .hud-overview {
+    display: inline-grid;
+  }
+  .jarvis-btn-text {
+    display: none;
+  }
+  .jarvis-btn {
+    padding: 6px 10px;
+  }
+  /* dok dole nad pásem zpráv – na dosah palce */
+  .dock {
+    position: fixed;
+    left: 8px;
+    right: 8px;
+    bottom: 48px;
+    z-index: 35;
+    margin: 0;
+    justify-content: flex-start;
+    background: var(--glass);
+    backdrop-filter: blur(10px);
+    box-shadow: var(--shadow);
+  }
+  .dock-item .dock-name {
+    font-size: 10px;
+  }
+  .dock-item {
+    min-width: 50px;
+  }
+  /* když je otevřený panel agenta nebo přehled, dok nepřekáží */
+  .app.has-panel .dock,
+  .app.info-open .dock {
+    display: none;
+  }
+  /* přehled = vysouvací list */
+  .stage.info-open .infopanel {
+    display: flex;
+    position: absolute;
+    inset: 0;
+    z-index: 32;
+    width: auto;
+    border-left: 0;
+  }
+  .info-close {
+    display: inline-grid;
+    place-items: center;
+    width: 34px;
+    height: 34px;
+    margin-left: 8px;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    background: transparent;
+    color: var(--muted);
+    font-size: 20px;
+    cursor: pointer;
+  }
+  .reminders {
+    top: 8px;
+    left: 8px;
+    width: calc(100% - 16px);
+  }
+  .market-backdrop {
+    padding: 8px;
+    align-items: flex-start;
+  }
+  .market {
+    padding: 14px;
+  }
+}
+
+/* --- 3D štítky: jen ikonka, jméno se vysune při najetí / výběru (ať nezavazí výhledu) --- */
+.box-label {
+  gap: 0;
+  padding: 3px;
+  border-width: 2px;
+  border-radius: 999px;
+  background: rgba(16, 20, 34, 0.82);
+  backdrop-filter: blur(4px);
+  transition: gap 0.2s, padding 0.2s, background 0.2s;
+}
+
+.box-label > span:last-child {
+  display: flex;
+  flex-direction: column;
+  max-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  opacity: 0;
+  transition: max-width 0.25s ease, opacity 0.2s ease;
+}
+
+.box-label:hover,
+.box-label.active {
+  gap: 8px;
+  padding: 3px 12px 3px 4px;
+  background: rgba(16, 20, 34, 0.94);
+}
+
+.box-label:hover > span:last-child,
+.box-label.active > span:last-child {
+  max-width: 220px;
+  opacity: 1;
+}
+
+.box-label-icon {
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  font-size: 15px;
+}
+
+.stall-sign {
+  font-size: 11px;
+  padding: 2px 7px;
+  opacity: 0.85;
+}
