@@ -107,7 +107,8 @@ export function startZalohy() {
   if (process.env.ZALOHA === 'ne') return;
   const check = async () => {
     const st = await zalohaStav();
-    if (!st.posledni || Date.now() - Date.parse(st.posledni) > DAY - 10 * 60_000) await zalohovat();
+    // záloha chybí, je stará, nebo ve složce záloh žádná není (smazaná / jiná složka)
+    if (!st.posledni || st.pocet === 0 || Date.now() - Date.parse(st.posledni) > DAY - 10 * 60_000) await zalohovat();
   };
   setTimeout(() => void check().catch(() => {}), 60_000).unref();
   setInterval(() => void check().catch(() => {}), 3600_000).unref();
