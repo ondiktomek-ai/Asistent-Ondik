@@ -12,7 +12,9 @@ import {
   fetchResearchPosters,
   fetchStatus,
   fetchKasa,
+  fetchPostaStav,
   type KasaState,
+  type PostaStav,
   startGoogleAuth,
   type BitAlert,
   type BitReport,
@@ -177,6 +179,20 @@ export default function App() {
     }
   }, [selectedId, initialTab]);
 
+  // --- Pošťák: návrat z přihlášení Googlu / Microsoftu (?posta=ok / chyba) ---
+  const [postaNotice, setPostaNotice] = useState<{ ok: boolean; text: string } | null>(null);
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    const k = params.get('posta');
+    if (!k) return;
+    setPostaNotice(k === 'ok' ? { ok: true, text: '✓ Schránka je propojená. Pošťák teď vidí tvoji poštu.' } : { ok: false, text: params.get('zprava') ?? 'Propojení se nepovedlo.' });
+    setSelectedId('postak');
+    window.history.replaceState(null, '', window.location.pathname);
+  }, []);
+  useEffect(() => {
+    if (selectedId !== 'postak') setPostaNotice(null);
+  }, [selectedId]);
+
   // --- Bit: upozornění (např. přihlášení ke Googlu) ---
   const [bitAlerts, setBitAlerts] = useState<BitAlert[]>([]);
   const [bitReport, setBitReport] = useState<BitReport | null>(null);
@@ -262,12 +278,33 @@ export default function App() {
   }, [kasa]);
   const visibleKasaAlerts = kasaAlerts.filter((a) => !(snoozed[a.id] > Date.now()));
 
+  // --- Pošťák: nepřečtená pošta a odpovědi k odeslání (bublina nad robotem) ---
+  const [posta, setPosta] = useState<PostaStav | null>(null);
+  const reloadPosta = useCallback(
+    () =>
+      fetchPostaStav()
+        .then(setPosta)
+        .catch(() => {}),
+    [],
+  );
+  const postakBusy = busy.has('postak') || teamActive.some((t) => t.to === 'postak');
+  useEffect(() => {
+    if (!serverOnline) return;
+    void reloadPosta();
+    const t = setInterval(() => void reloadPosta(), 5 * 60_000);
+    return () => clearInterval(t);
+  }, [serverOnline, reloadPosta, postakBusy]);
+  const postaUnread = posta?.ucty.reduce((s, u) => s + (u.neprectene ?? 0), 0) ?? 0;
+
   const robotNotes = useMemo(() => {
     const notes: Record<string, string> = {};
     if (bitAlerts.length) notes.bit = bitAlerts[0].text;
     if (kasaAlerts.length) notes.kasa = kasaAlerts[0].text;
+    else if (kasa?.keKontrole.length) notes.kasa = `🧾 ${kasa.keKontrole.length}× faktura ke kontrole`;
+    if (posta?.odpovedi) notes.postak = `📤 ${posta.odpovedi}× čeká na odeslání`;
+    else if (postaUnread) notes.postak = `✉️ ${postaUnread} ${postaUnread === 1 ? 'nový e-mail' : postaUnread < 5 ? 'nové e-maily' : 'nových e-mailů'}`;
     return notes;
-  }, [bitAlerts, kasaAlerts]);
+  }, [bitAlerts, kasaAlerts, kasa?.keKontrole.length, posta?.odpovedi, postaUnread]);
 
   // --- Chronos: připomínky 10 minut před událostí ---
   const { reminders, dismiss, events } = useReminders(serverOnline && !!status?.google?.connected);
@@ -577,6 +614,9 @@ export default function App() {
           onCommandSent={() => setCommand(null)}
           kasa={kasa}
           reloadKasa={reloadKasa}
+          postaNotice={selectedId === 'postak' ? postaNotice : null}
+          onSelectAgent={setSelectedId}
+          onPostaChange={() => void reloadPosta()}
         />
       </main>
       {updating && (

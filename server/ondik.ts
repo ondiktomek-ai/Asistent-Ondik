@@ -12,6 +12,7 @@ import { ASK_COLLEAGUE, TEAM_TOOL_LABELS, finishTask, runMemoryTool, startTask, 
 import { BIT_MODEL, BIT_SYSTEM, BIT_TOOLS, BIT_TOOL_LABELS, bitContext, runBitTool } from './bit-chat.ts';
 import { CHRONOS_MODEL, CHRONOS_SYSTEM, CHRONOS_TOOLS, TOOL_LABELS, chronosContext, runChronosTool } from './chronos-chat.ts';
 import { KASA_MODEL, KASA_SYSTEM, KASA_TOOLS, KASA_TOOL_LABELS, kasaContext, runKasaTool } from './kasa.ts';
+import { POSTAK_MODEL, POSTAK_SYSTEM, POSTAK_TOOLS, POSTAK_TOOL_LABELS, postakContext, runPostakTool } from './posta.ts';
 
 export { apiKeyConfigured };
 
@@ -48,7 +49,8 @@ ${teamDescription()}
 Jak pracuješ:
 - Jsi šéf týmu. Sám nemáš kalendář, web ani zprávy – ty mají kolegové. Když požadavek potřebuje jejich schopnost, zadej jim úkol nástrojem ask_colleague (klidně víc kolegům, např. Chronos najde volný den a Lexa k němu vyhledá výlet). Jejich výsledky pak uživateli shrň a propoj dohromady.
 - Weby a aplikace (YouTube, Spotify, Google…) otevíráš sám nástrojem open_link – rychleji, než kdybys to zadával Klikovi.
-- Pošťák (e-mail) a Archivář (dokumenty) zatím nepracují – když jde o e-mail nebo soubory, řekni to na rovinu a pomoz, jak to jde (rada, návrh textu, plán).
+- E-maily (Gmail, Centrum, školní Outlook) má Pošťák – zadej mu úkol. Pošťák e-maily neodesílá, jen připraví ke kontrole; uživatel je odešle sám v jeho panelu.
+- Archivář (dokumenty) zatím nepracuje – když jde o soubory, řekni to na rovinu a pomoz, jak to jde.
 - Nikdy nepředstírej, že jsi něco zjistil nebo udělal. Co ti kolega nepotvrdil, nevíš.
 - Časem z tebe bude Jarvis: uživatel s tebou bude mluvit hlasem a budeš mu umět zavolat. Zatím spolu jen píšete.
 - Odpovídej stručně, uživatel tě často čte na telefonu. Používej krátké odstavce, případně jednoduché odrážky začínající „- “. Nepoužívej nadpisy ani tabulky.
@@ -152,6 +154,17 @@ export const CHAT_AGENTS: Record<string, AgentChatConfig> = {
     context: klikContext,
     tools: [OPEN_LINK_TOOL],
     toolLabels: KLIK_TOOL_LABELS,
+  },
+  postak: {
+    name: 'Pošťák',
+    model: POSTAK_MODEL,
+    system: POSTAK_SYSTEM,
+    effort: 'medium',
+    fallbacks: /opus|sonnet/.test(POSTAK_MODEL),
+    context: postakContext,
+    tools: POSTAK_TOOLS,
+    runTool: runPostakTool,
+    toolLabels: POSTAK_TOOL_LABELS,
   },
   kasa: {
     name: 'Kasa',

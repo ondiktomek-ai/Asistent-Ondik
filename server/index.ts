@@ -17,7 +17,24 @@ import Anthropic from '@anthropic-ai/sdk';
 import { CHAT_AGENTS, MODEL, apiKeyConfigured, chatWithAgent, clearHistory, getHistory, isBusy } from './ondik.ts';
 import { digestState, generateDigest, getDigest, latestNews, startReporter } from './reporter.ts';
 import { getWeather } from './weather.ts';
-import { authUrl, disconnect as googleDisconnect, finishAuth, googleStatus, saveClient } from './google.ts';
+import { authOrigin, authUrl, disconnect as googleDisconnect, finishAuth, googleStatus, saveClient } from './google.ts';
+import {
+  fakturaDoKasy,
+  odeslatOdpoved,
+  oznacitPrectene,
+  postaStav,
+  precist,
+  priloha,
+  pripravitOdpoved,
+  resetPostaStav,
+  seznamOdpovedi,
+  seznamZprav,
+  upravitOdpoved,
+  zahoditOdpoved,
+  type UcetId,
+} from './posta.ts';
+import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
+import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
 import { agenda } from './calendar.ts';
 import { deletePoster, getPoster, listPosters } from './lexa.ts';
 import { getSpend } from './usage.ts';
@@ -35,6 +52,7 @@ import {
   deleteCustomer,
   deleteInvoice,
   deletePohyb,
+  discardReview,
   discardUpload,
   invoiceFile,
   kasaView,
@@ -54,6 +72,8 @@ const DIST = path.resolve('dist');
 const CONNECTED_AGENTS = new Set(Object.keys(CHAT_AGENTS));
 /** Kam Google po přihlášení vrací prohlížeč (klient typu „Desktop app“ povoluje loopback adresu). */
 const GOOGLE_REDIRECT = `http://127.0.0.1:${PORT}/api/google/callback`;
+/** Kam Microsoft vrací prohlížeč po přihlášení ke školnímu mailu (musí být i v registraci aplikace). */
+const MS_REDIRECT = `http://127.0.0.1:${PORT}/api/microsoft/callback`;
 /** Agenti, kteří pracují sami (bez chatu). */
 const ACTIVE_AGENTS = ['echo', 'bit', 'lexa'];
 
@@ -122,6 +142,110 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : 'Neznámá chyba.';
 }
 
+/** Pošťák: /api/posta… (chyby převádí volající na 400 s textem pro uživatele). */
+async function handlePosta(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const p = url.pathname;
+  const m = req.method ?? 'GET';
+  const q = url.searchParams;
+  const body = async () => (await readBody(req)) as Record<string, unknown>;
+  // hesla a přihlašování jen přímo na počítači (ne z telefonu přes síť)
+  const localOnly = () => {
+    if (!isLocal(req)) throw new Error('Propojení schránek udělej přímo na počítači, kde městečko běží (ne z telefonu).');
+  };
+
+  if (p === '/api/posta/stav' && m === 'GET') {
+    return json(res, 200, {
+      ucty: await postaStav(q.has('ted')),
+      odpovedi: (await seznamOdpovedi()).length,
+      skola: { ...(await skolaInfo()), presmerovani: MS_REDIRECT },
+      centrum: CENTRUM_DEFAULT,
+      google: await googleStatus(),
+    });
+  }
+  if (p === '/api/posta/zpravy' && m === 'GET') {
+    const ucet = (q.get('ucet') ?? 'vse') as UcetId | 'vse';
+    return json(res, 200, await seznamZprav({ ucet, pocet: Number(q.get('pocet') ?? 25), jenNeprectene: q.get('neprectene') === '1', hledat: q.get('hledat') ?? undefined }));
+  }
+  if (p === '/api/posta/zprava' && m === 'GET') return json(res, 200, await precist(q.get('id') ?? ''));
+  if (p === '/api/posta/priloha' && m === 'GET') {
+    const a = await priloha(q.get('id') ?? '', Number(q.get('i') ?? 0));
+    // stáhnout (ne zobrazit) – přílohy z cizích e-mailů se v okně městečka neotevírají
+    res.writeHead(200, {
+      'Content-Type': 'application/octet-stream',
+      'Content-Length': a.data.length,
+      'Content-Disposition': `attachment; filename*=UTF-8''${encodeURIComponent(a.nazev)}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+    return res.end(a.data);
+  }
+  if (p === '/api/posta/prectene' && m === 'POST') {
+    await oznacitPrectene(String((await body()).id ?? ''));
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/posta/do-kasy' && m === 'POST') {
+    const b = await body();
+    return json(res, 200, await fakturaDoKasy(String(b.id ?? ''), Number(b.priloha ?? 0)));
+  }
+
+  // odpovědi: připravit / upravit / odeslat (jen tlačítkem uživatele) / zahodit
+  if (p === '/api/posta/odpovedi' && m === 'GET') return json(res, 200, { odpovedi: await seznamOdpovedi() });
+  if (p === '/api/posta/odpovedi' && m === 'POST') {
+    const b = await body();
+    return json(
+      res,
+      200,
+      await pripravitOdpoved({
+        naZpravu: typeof b.naZpravu === 'string' ? b.naZpravu : null,
+        ucet: b.ucet as UcetId | undefined,
+        komu: typeof b.komu === 'string' ? b.komu : undefined,
+        kopie: typeof b.kopie === 'string' ? b.kopie : undefined,
+        predmet: typeof b.predmet === 'string' ? b.predmet : undefined,
+        text: String(b.text ?? ''),
+        pripravil: 'uzivatel',
+      }),
+    );
+  }
+  const om = p.match(/^\/api\/posta\/odpovedi\/([a-f0-9]{8})(\/odeslat)?$/);
+  if (om) {
+    const [, id, send] = om;
+    if (send && m === 'POST') return json(res, 200, await odeslatOdpoved(id));
+    if (!send && m === 'PATCH') return json(res, 200, await upravitOdpoved(id, (await body()) as Record<string, string>));
+    if (!send && m === 'DELETE') {
+      await zahoditOdpoved(id);
+      return json(res, 200, { ok: true });
+    }
+  }
+
+  // propojení schránek
+  if (p === '/api/posta/centrum' && m === 'POST') {
+    localOnly();
+    await saveCentrum(await body());
+    resetPostaStav();
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/posta/centrum' && m === 'DELETE') {
+    await removeCentrum();
+    resetPostaStav();
+    return json(res, 200, { ok: true });
+  }
+  if (p === '/api/posta/skola/klient' && m === 'POST') {
+    localOnly();
+    await saveSkolaClient(await body());
+    return json(res, 200, await skolaInfo());
+  }
+  if (p === '/api/posta/skola/start' && m === 'POST') {
+    localOnly();
+    return json(res, 200, { url: await skolaAuthUrl(MS_REDIRECT) });
+  }
+  if (p === '/api/posta/skola' && m === 'DELETE') {
+    await skolaDisconnect();
+    resetPostaStav();
+    return json(res, 200, { ok: true });
+  }
+  return json(res, 404, { error: 'Neznámá adresa.' });
+}
+
 /** Kasa: /api/kasa… (chyby převádí volající na 400 s textem pro uživatele). */
 async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
   const p = url.pathname;
@@ -153,6 +277,11 @@ async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
       console.warn('[kasa] faktura se nepřečetla:', err instanceof Error ? err.message : err);
       return json(res, 200, { soubor, navrh: null, chyba: `Fakturu se nepodařilo přečíst (${errorMessage(err)}) – vyplň údaje ručně.` });
     }
+  }
+  const kk = p.match(/^\/api\/kasa\/ke-kontrole\/([a-f0-9]{8})$/);
+  if (kk && m === 'DELETE') {
+    await discardReview(kk[1]);
+    return json(res, 200, { ok: true });
   }
   if (p === '/api/kasa/nahrat' && m === 'DELETE') {
     await discardUpload(url.searchParams.get('file') ?? '');
@@ -202,12 +331,29 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (url.pathname === '/api/google/callback') {
     const code = url.searchParams.get('code');
     const state = url.searchParams.get('state') ?? '';
-    let target = '/?kalendar=ok';
+    const from = authOrigin(state);
+    let target = `/?${from}=ok`;
     try {
-      if (!code) throw new Error(url.searchParams.get('error') === 'access_denied' ? 'Přístup ke kalendáři jsi nepovolil.' : 'Google nevrátil přihlašovací kód.');
+      if (!code) throw new Error(url.searchParams.get('error') === 'access_denied' ? 'Přístup jsi v Googlu nepovolil.' : 'Google nevrátil přihlašovací kód.');
       await finishAuth(code, state, GOOGLE_REDIRECT);
+      resetPostaStav();
     } catch (err) {
-      target = `/?kalendar=chyba&zprava=${encodeURIComponent(errorMessage(err))}`;
+      target = `/?${from}=chyba&zprava=${encodeURIComponent(errorMessage(err))}`;
+    }
+    res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
+    return res.end();
+  }
+  // Návrat z přihlášení Microsoftu (školní mail) – chrání ho jednorázový „state“ + PKCE.
+  if (url.pathname === '/api/microsoft/callback') {
+    const code = url.searchParams.get('code');
+    const state = url.searchParams.get('state') ?? '';
+    let target = `http://127.0.0.1:${PORT}/?posta=ok`;
+    try {
+      if (!code) throw new Error(url.searchParams.get('error_description')?.split('\r\n')[0] || 'Microsoft nevrátil přihlašovací kód.');
+      await skolaFinishAuth(code, state, MS_REDIRECT);
+      resetPostaStav();
+    } catch (err) {
+      target = `http://127.0.0.1:${PORT}/?posta=chyba&zprava=${encodeURIComponent(errorMessage(err))}`;
     }
     res.writeHead(302, { Location: target, 'Cache-Control': 'no-store' });
     return res.end();
@@ -232,7 +378,8 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
       return json(res, 400, { error: 'Propojení s Googlem udělej přímo na počítači, kde městečko běží (ne z telefonu).' });
     }
     try {
-      return json(res, 200, { url: await authUrl(GOOGLE_REDIRECT) });
+      const from = url.searchParams.get('odkud') === 'posta' ? 'posta' : 'kalendar';
+      return json(res, 200, { url: await authUrl(GOOGLE_REDIRECT, from) });
     } catch (err) {
       return json(res, 400, { error: errorMessage(err) });
     }
@@ -353,6 +500,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     } catch (err) {
       console.error('[jarvis]', err);
       return json(res, 500, { error: errorMessage(err) });
+    }
+  }
+
+  // --- Pošťák: Gmail, Centrum, školní Outlook ---
+  if (url.pathname.startsWith('/api/posta')) {
+    try {
+      return await handlePosta(req, res, url);
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
     }
   }
 

@@ -77,13 +77,25 @@ export interface Faktura {
   vytvoreno: string;
 }
 
+/** Faktura, kterou přinesl Pošťák z e-mailu a čeká, až ji uživatel zkontroluje a uloží. */
+export interface KeKontrole {
+  id: string;
+  soubor: Soubor;
+  navrh: InvoiceDraft | null;
+  chyba?: string;
+  /** odkud (např. „Gmail: Jan Novák – Faktura 2026-01“) */
+  zdroj: string;
+  vytvoreno: string;
+}
+
 interface KasaData {
   pohyby: Pohyb[];
   zakaznici: Zakaznik[];
   faktury: Faktura[];
+  keKontrole: KeKontrole[];
 }
 
-const EMPTY: KasaData = { pohyby: [], zakaznici: [], faktury: [] };
+const EMPTY: KasaData = { pohyby: [], zakaznici: [], faktury: [], keKontrole: [] };
 
 // zápisy jeden po druhém (dva požadavky najednou by si jinak přepsaly data)
 let queue: Promise<unknown> = Promise.resolve();
@@ -100,7 +112,7 @@ function locked<T>(fn: (d: KasaData) => Promise<T> | T): Promise<T> {
 
 async function load(): Promise<KasaData> {
   const d = await readJson<Partial<KasaData>>(FILE, EMPTY);
-  return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [] };
+  return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [], keKontrole: d.keKontrole ?? [] };
 }
 
 // ---------------------------------------------------------------- pomocné
@@ -158,6 +170,7 @@ export interface KasaView {
   faktury: FakturaView[];
   zakaznici: (Zakaznik & { faktur: number; dluzi: number })[];
   hlidani: { poSplatnosti: number; poSplatnostiCastka: number; brzy: number; ceka: number; cekaCastka: number };
+  keKontrole: KeKontrole[];
   dnes: string;
 }
 
@@ -208,8 +221,29 @@ function view(d: KasaData): KasaView {
       ceka: open.length,
       cekaCastka: czkSum(open),
     },
+    keKontrole: [...d.keKontrole].sort((a, b) => b.vytvoreno.localeCompare(a.vytvoreno)),
     dnes,
   };
+}
+
+// ---------------------------------------------------------------- faktury ke kontrole (od Pošťáka)
+
+export async function addReview(r: Omit<KeKontrole, 'id' | 'vytvoreno'>): Promise<KeKontrole> {
+  const item: KeKontrole = { ...r, id: newId(), vytvoreno: new Date().toISOString() };
+  return locked((d) => {
+    d.keKontrole.push(item);
+    return item;
+  });
+}
+
+/** Zahodí fakturu ke kontrole (i s nahraným souborem). */
+export async function discardReview(id: string): Promise<void> {
+  const item = await locked((d) => {
+    const found = d.keKontrole.find((x) => x.id === id);
+    d.keKontrole = d.keKontrole.filter((x) => x.id !== id);
+    return found;
+  });
+  if (item) await discardUpload(item.soubor.file);
 }
 
 export async function kasaView(): Promise<KasaView> {
@@ -380,6 +414,8 @@ export async function addInvoice(input: Record<string, unknown>): Promise<Faktur
     };
     d.faktury.push(f);
     syncPayment(d, f);
+    // faktura od Pošťáka je vyřízená
+    if (typeof input.keKontroleId === 'string') d.keKontrole = d.keKontrole.filter((x) => x.id !== input.keKontroleId);
     return f;
   });
 }

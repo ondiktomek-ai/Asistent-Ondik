@@ -65,11 +65,12 @@ export const AGENTS: AgentDef[] = [
     theme: 'mail',
     status: 'setup',
     description:
-      'Hlídá obě schránky – Gmail i Centrum. Třídí poštu, shrnuje důležité zprávy a připravuje koncepty odpovědí ke schválení.',
-    duties: ['Jeden přehled pro Gmail i Centrum', 'Třídění a štítkování e-mailů', 'Shrnutí důležité pošty', 'Koncepty odpovědí', 'Hlídání nevyřízených vláken'],
+      'Hlídá tvoje tři schránky – Gmail, Centrum a školní Outlook – v jedné doručené poště. Shrne, co je důležité, připraví odpovědi ke schválení (odešleš je ty jedním klikem) a faktury z příloh nosí Kase.',
+    duties: ['Jedna doručená pošta pro Gmail, Centrum i školu', 'Shrnutí důležité pošty', 'Odpovědi ke schválení – sám nic neodesílá', 'Faktury z příloh rovnou do Kasy'],
     tools: [
-      { name: 'Gmail', description: 'Čtení, hledání, štítky a koncepty odpovědí', status: 'planned' },
-      { name: 'Centrum.cz', description: 'Druhá schránka přes IMAP/SMTP', status: 'planned' },
+      { name: 'Gmail', description: 'Čtení, hledání, koncepty a odeslání (přes přihlášení ke Googlu)', status: 'connected' },
+      { name: 'Centrum.cz', description: 'Přes IMAP/SMTP (heslo uložené zašifrovaně)', status: 'connected' },
+      { name: 'Školní Outlook', description: 'Přes přihlášení Microsoftem (Microsoft 365)', status: 'connected' },
     ],
     idleLines: ['Nová pošta!', 'Třídím, třídím…', 'Spam do koše.', 'Tohle chce odpověď.'],
   },
@@ -122,7 +123,7 @@ export const AGENTS: AgentDef[] = [
     tools: [
       { name: 'Kasa', description: 'Osobní a firemní účet, příjmy a výdaje', status: 'connected' },
       { name: 'Čtení faktur', description: 'Z PDF nebo fotky vyčte zákazníka, částku a splatnost (Claude)', status: 'connected' },
-      { name: 'Faktury z e-mailu', description: 'Ve spolupráci s Pošťákem', status: 'planned' },
+      { name: 'Faktury z e-mailu', description: 'Pošťák přinese fakturu z přílohy, ty ji jen potvrdíš', status: 'connected' },
     ],
     idleLines: ['Počítám drobné.', 'Faktura je splatná!', 'Rozpočet sedí.', 'Cink!'],
   },

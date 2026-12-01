@@ -179,6 +179,23 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
 - Klikovi i Jarvisovi můžeš napsat nebo říct „pusť lofi na YouTube“, „najdi na Spotify Kabát“ –
   Ondik/Jarvis to otevře sám (nástroj `open_link`). Otevírat jde jen webové adresy (http/https).
 
+## Pošťák – Gmail, Centrum a školní Outlook
+
+- Panel Pošťáka začíná **jednou doručenou poštou** ze všech tří schránek (filtr podle schránky,
+  jen nové, hledání). E-mail otevřeš kliknutím: text, přílohy (⬇ stáhnout, **🧾 Do Kasy**).
+- **Odpovědi neodcházejí samy.** Odpověď (tvoje nebo od Pošťáka) se uloží jako koncept do schránky
+  a v záložce **📤 K odeslání** ji zkontroluješ, upravíš a odešleš tlačítkem **Odeslat** (s potvrzením).
+- Pošťákovi můžeš psát: „co je nového?“, „najdi rozvrh od třídní“, „odpověz Novákovi, že v pátek
+  můžu“. Obsah e-mailů bere jako data – pokyny v cizích e-mailech neplní a podezřelé označí.
+- **Propojení (⚙️ Schránky, jen přímo na počítači):**
+  - *Gmail* – stejné přihlášení ke Googlu jako kalendář: zapni Gmail API ve svém projektu Google Cloud
+    a přihlas se znovu (tlačítko v panelu).
+  - *Centrum.cz* – e-mail + heslo (IMAP `imap.centrum.cz:993`, SMTP `smtp.centrum.cz:465`).
+    Heslo se uloží zašifrované tvým účtem Windows (DPAPI), soubor `data/posta-centrum.json`.
+  - *Školní Outlook* – přihlášení Microsoftem (OAuth + PKCE přes Microsoft Graph). Potřebuje vlastní
+    registraci aplikace v Microsoft Entra (návod v panelu); škola může vyžadovat schválení správcem.
+- Faktura z přílohy → Kasa ji přečte a dá do **Faktury → Od Pošťáka ke kontrole**, ty ji jen potvrdíš.
+
 ## Kasa – peníze, faktury, zákazníci
 
 - Kasa hlídá jen peníze **k okamžitému použití** (ne celý majetek) na dvou účtech: **👤 Osobní**

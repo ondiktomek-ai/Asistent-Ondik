@@ -209,6 +209,8 @@ export interface GoogleStatus {
   configured: boolean;
   connected: boolean;
   email: string | null;
+  /** přihlášení zahrnuje i přístup ke Gmailu */
+  gmail?: boolean;
 }
 
 export interface CalEvent {
@@ -229,7 +231,7 @@ export const saveGoogleClient = (clientId: string, clientSecret: string) =>
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ clientId, clientSecret }),
   });
-export const startGoogleAuth = () => request<{ url: string }>('/api/google/start', { method: 'POST' });
+export const startGoogleAuth = (odkud: 'kalendar' | 'posta' = 'kalendar') => request<{ url: string }>(`/api/google/start?odkud=${odkud}`, { method: 'POST' });
 export const disconnectGoogle = () => request<GoogleStatus>('/api/google/disconnect', { method: 'POST' });
 export const fetchAgenda = (days = 7) => request<{ connected: boolean; email?: string; events: CalEvent[] }>(`/api/calendar/agenda?days=${days}`);
 
@@ -458,6 +460,8 @@ export interface KasaState {
   faktury: Faktura[];
   zakaznici: Zakaznik[];
   hlidani: { poSplatnosti: number; poSplatnostiCastka: number; brzy: number; ceka: number; cekaCastka: number };
+  /** faktury, které přinesl Pošťák z e-mailu a čekají na kontrolu */
+  keKontrole: { id: string; soubor: KasaSoubor; navrh: FakturaNavrh | null; chyba?: string; zdroj: string; vytvoreno: string }[];
   dnes: string;
 }
 
@@ -494,6 +498,100 @@ export const uploadFakturaApi = (file: File) =>
     body: file,
   });
 export const discardUploadApi = (file: string) => request<{ ok: true }>(`/api/kasa/nahrat?file=${encodeURIComponent(file)}`, { method: 'DELETE' });
+export const discardReviewApi = (id: string) => request<{ ok: true }>(`/api/kasa/ke-kontrole/${id}`, { method: 'DELETE' });
+
+// --- Pošťák: Gmail, Centrum, školní Outlook ---
+
+export type UcetId = 'gmail' | 'centrum' | 'skola';
+export const UCET_NAZEV: Record<UcetId, string> = { gmail: 'Gmail', centrum: 'Centrum', skola: 'Škola' };
+
+export interface UcetStav {
+  id: UcetId;
+  nazev: string;
+  pripojeno: boolean;
+  email: string | null;
+  neprectene: number | null;
+  chyba: string | null;
+}
+
+export interface PostaStav {
+  ucty: UcetStav[];
+  odpovedi: number;
+  skola: { nastaveno: boolean; clientId: string | null; tenant: string | null; pripojeno: boolean; email: string | null; presmerovani: string };
+  centrum: { imap: string; smtp: string };
+  google: GoogleStatus;
+}
+
+export interface Zprava {
+  id: string;
+  ucet: UcetId;
+  od: string;
+  odEmail: string;
+  komu: string;
+  predmet: string;
+  datum: string;
+  ukazka: string;
+  neprectena: boolean;
+  prilohy: boolean;
+}
+
+export interface ZpravaPlna {
+  id: string;
+  ucet: UcetId;
+  od: string;
+  odEmail: string;
+  komu: string;
+  kopie: string;
+  predmet: string;
+  datum: string;
+  text: string;
+  prilohy: { index: number; nazev: string; typ: string; velikost: number }[];
+}
+
+export interface Odpoved {
+  id: string;
+  ucet: UcetId;
+  komu: string;
+  kopie: string;
+  predmet: string;
+  text: string;
+  naZpravu: string | null;
+  konceptId: string | null;
+  pripravil: 'postak' | 'uzivatel';
+  vytvoreno: string;
+}
+
+export const fetchPostaStav = (now = false) => request<PostaStav>(`/api/posta/stav${now ? '?ted' : ''}`);
+export const fetchZpravy = (o: { ucet?: UcetId | 'vse'; neprectene?: boolean; hledat?: string; pocet?: number }) =>
+  request<{ zpravy: Zprava[]; chyby: { ucet: UcetId; chyba: string }[] }>(
+    `/api/posta/zpravy?${new URLSearchParams({ ucet: o.ucet ?? 'vse', pocet: String(o.pocet ?? 25), ...(o.neprectene ? { neprectene: '1' } : {}), ...(o.hledat ? { hledat: o.hledat } : {}) })}`,
+  );
+export const fetchZprava = (id: string) => request<ZpravaPlna>(`/api/posta/zprava?id=${encodeURIComponent(id)}`);
+export const oznacitPrecteneApi = (id: string) => request<{ ok: true }>('/api/posta/prectene', jsonInit('POST', { id }));
+export const fakturaDoKasyApi = (id: string, priloha: number) => request<{ id: string }>('/api/posta/do-kasy', jsonInit('POST', { id, priloha }));
+export const fetchOdpovedi = () => request<{ odpovedi: Odpoved[] }>('/api/posta/odpovedi');
+export const pripravitOdpovedApi = (o: { naZpravu?: string; ucet?: UcetId; komu?: string; kopie?: string; predmet?: string; text: string }) =>
+  request<Odpoved>('/api/posta/odpovedi', jsonInit('POST', o));
+export const upravitOdpovedApi = (id: string, o: { komu?: string; kopie?: string; predmet?: string; text?: string }) => request<Odpoved>(`/api/posta/odpovedi/${id}`, jsonInit('PATCH', o));
+export const odeslatOdpovedApi = (id: string) => request<Odpoved>(`/api/posta/odpovedi/${id}/odeslat`, { method: 'POST' });
+export const zahoditOdpovedApi = (id: string) => request<{ ok: true }>(`/api/posta/odpovedi/${id}`, { method: 'DELETE' });
+export const saveCentrumApi = (o: { email: string; heslo: string; imap?: string; smtp?: string }) => request<{ ok: true }>('/api/posta/centrum', jsonInit('POST', o));
+export const removeCentrumApi = () => request<{ ok: true }>('/api/posta/centrum', { method: 'DELETE' });
+export const saveSkolaKlientApi = (clientId: string, tenant: string) => request<PostaStav['skola']>('/api/posta/skola/klient', jsonInit('POST', { clientId, tenant }));
+export const startSkolaAuthApi = () => request<{ url: string }>('/api/posta/skola/start', { method: 'POST' });
+export const odpojitSkolaApi = () => request<{ ok: true }>('/api/posta/skola', { method: 'DELETE' });
+
+/** Stáhne přílohu e-mailu (s heslem městečka – proto přes fetch). */
+export async function stahnoutPrilohu(id: string, index: number, nazev: string): Promise<void> {
+  const res = await fetch(`/api/posta/priloha?id=${encodeURIComponent(id)}&i=${index}`, { headers: headers() });
+  if (!res.ok) throw new ApiError(res.status, 'Přílohu se nepodařilo stáhnout.');
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = nazev;
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 30_000);
+}
 
 /** Otevře nahraný soubor faktury (s heslem – proto přes fetch, ne obyčejným odkazem). */
 export async function openFakturaSoubor(id: string): Promise<void> {

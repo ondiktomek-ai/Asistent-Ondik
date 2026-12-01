@@ -6,6 +6,7 @@ import {
   deleteFakturaApi,
   deletePohybApi,
   deleteZakaznikApi,
+  discardReviewApi,
   discardUploadApi,
   openFakturaSoubor,
   setZustatekApi,
@@ -45,7 +46,7 @@ export function KasaPanel({ kasa, serverOnline, reload }: KasaPanelProps) {
   const tabs: { id: View; label: string; badge?: number }[] = [
     { id: 'osobni', label: '👤 Osobní' },
     { id: 'firemni', label: '🏢 Firemní' },
-    { id: 'faktury', label: '🧾 Faktury', badge: h.poSplatnosti + h.brzy || undefined },
+    { id: 'faktury', label: '🧾 Faktury', badge: h.poSplatnosti + h.brzy + kasa.keKontrole.length || undefined },
     { id: 'zakaznici', label: '👥 Zákazníci' },
   ];
   return (
@@ -218,9 +219,11 @@ function dueText(f: Faktura): string {
 
 type Filter = 'otevrene' | 'zaplacene' | 'vse';
 
+type Draft = { navrh: FakturaNavrh | null; soubor: KasaSoubor | null; chyba?: string; keKontroleId?: string };
+
 function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise<void> }) {
   const [filter, setFilter] = useState<Filter>('otevrene');
-  const [draft, setDraft] = useState<{ navrh: FakturaNavrh | null; soubor: KasaSoubor | null; chyba?: string } | null>(null);
+  const [draft, setDraft] = useState<Draft | null>(null);
   const [reading, setReading] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -259,7 +262,8 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
         kasa={kasa}
         draft={draft}
         onDone={async (saved) => {
-          if (!saved && draft.soubor) await discardUploadApi(draft.soubor.file).catch(() => {});
+          // faktura od Pošťáka zůstane při zrušení v seznamu ke kontrole; vlastní nahrání se zahodí
+          if (!saved && draft.soubor && !draft.keKontroleId) await discardUploadApi(draft.soubor.file).catch(() => {});
           setDraft(null);
           if (saved) await reload();
         }}
@@ -292,6 +296,43 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
       </div>
       {reading && <p className="hint">Čtu „{reading}“ – zákazníka, částku a splatnost. Trvá to pár vteřin.</p>}
       {error && <p className="error">{error}</p>}
+
+      {kasa.keKontrole.length > 0 && (
+        <section className="kasa-review">
+          <h3>📥 Od Pošťáka ke kontrole ({kasa.keKontrole.length})</h3>
+          <ul className="kasa-cards">
+            {kasa.keKontrole.map((r) => (
+              <li key={r.id} className="kasa-card warn">
+                <div className="kasa-card-top">
+                  <strong>{r.navrh?.zakaznik.nazev || r.soubor.name}</strong>
+                  {r.navrh?.castka ? <b>{kc(r.navrh.castka, r.navrh.mena)}</b> : null}
+                </div>
+                <div className="kasa-card-meta">
+                  <span>✉️ {r.zdroj}</span>
+                  {r.navrh?.splatnost && <span>splatnost {datum(r.navrh.splatnost)}</span>}
+                </div>
+                {r.chyba && <div className="kasa-card-desc">⚠️ {r.chyba}</div>}
+                <div className="kasa-card-foot">
+                  <span className="kasa-state warn">čeká na tvoje potvrzení</span>
+                  <span className="kasa-card-btns">
+                    <button className="kasa-pay" onClick={() => setDraft({ navrh: r.navrh, soubor: r.soubor, chyba: r.chyba, keKontroleId: r.id })}>
+                      🔍 Zkontrolovat
+                    </button>
+                    <button
+                      className="kasa-x"
+                      onClick={() => confirm('Zahodit tuhle fakturu? (V e-mailu zůstane.)') && void act(() => discardReviewApi(r.id))}
+                      aria-label="Zahodit"
+                      title="Zahodit"
+                    >
+                      ×
+                    </button>
+                  </span>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="kasa-filter" role="radiogroup" aria-label="Které faktury">
         {(
@@ -364,7 +405,7 @@ function InvoicesView({ kasa, reload }: { kasa: KasaState; reload: () => Promise
             : 'Nic tu není.'}
         </p>
       )}
-      <p className="hint kasa-note">Zaplacená faktura v Kč se sama připíše jako příjem na firemní účet. Brzy ti faktury bude nosit i Pošťák z e-mailu.</p>
+      <p className="hint kasa-note">Zaplacená faktura v Kč se sama připíše jako příjem na firemní účet. Faktury z e-mailu ti přinese Pošťák (tlačítko „Do Kasy“ u přílohy).</p>
     </div>
   );
 }
@@ -402,7 +443,7 @@ function InvoiceForm({
   onDone,
 }: {
   kasa: KasaState;
-  draft: { navrh: FakturaNavrh | null; soubor: KasaSoubor | null; chyba?: string };
+  draft: Draft;
   onDone: (saved: boolean) => Promise<void>;
 }) {
   const n = draft.navrh;
@@ -432,6 +473,7 @@ function InvoiceForm({
         stav: f.zaplaceno ? 'zaplaceno' : 'ceka',
         ...(customerId ? { zakaznikId: customerId } : { zakaznik: customer }),
         ...(draft.soubor ? { soubor: draft.soubor } : {}),
+        ...(draft.keKontroleId ? { keKontroleId: draft.keKontroleId } : {}),
       });
       await onDone(true);
     } catch (err) {

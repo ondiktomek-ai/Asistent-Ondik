@@ -11,6 +11,7 @@ import { ResearchList } from './ResearchList';
 import { TeamPanel } from './TeamPanel';
 import { KlikPanel } from './KlikPanel';
 import { KasaPanel } from './KasaPanel';
+import { PostakPanel } from './PostakPanel';
 import type { ChatAttachment, KasaState } from '../api';
 
 /** Agenti s druhou záložkou vedle chatu. */
@@ -22,10 +23,11 @@ const SIDE_TABS: Record<string, { id: string; label: string }> = {
   bit: { id: 'udrzba', label: '🔧 Údržba' },
   lexa: { id: 'plakatky', label: '📚 Plakátky' },
   kasa: { id: 'kasa', label: '💰 Kasa' },
+  postak: { id: 'posta', label: '✉️ Pošta' },
 };
 
 /** Agenti, u kterých se panel otevře rovnou jejich nástrojem (ne chatem). */
-const TOOL_FIRST = new Set(['klik', 'kasa']);
+const TOOL_FIRST = new Set(['klik', 'kasa', 'postak']);
 
 const STATUS_LABEL: Record<AgentStatus, string> = {
   setup: 'Čeká na nastavení',
@@ -60,6 +62,10 @@ interface AgentPanelProps {
   /** Kasa: účty a faktury (načítá je App kvůli bublině v informačním panelu). */
   kasa: KasaState | null;
   reloadKasa: () => Promise<void>;
+  /** Pošťák: výsledek návratu z přihlášení (Google/Microsoft) */
+  postaNotice: { ok: boolean; text: string } | null;
+  onSelectAgent: (id: string) => void;
+  onPostaChange: () => void;
 }
 
 export function AgentPanel({
@@ -81,6 +87,9 @@ export function AgentPanel({
   onCommandSent,
   kasa,
   reloadKasa,
+  postaNotice,
+  onSelectAgent,
+  onPostaChange,
 }: AgentPanelProps) {
   const openAttachment = (a: ChatAttachment) => {
     if (a.kind === 'lexa-poster') onOpenResearch(a.id);
@@ -221,6 +230,17 @@ export function AgentPanel({
                   <KlikPanel serverOnline={serverOnline} />
                 ) : agent.id === 'kasa' ? (
                   <KasaPanel kasa={kasa} serverOnline={serverOnline} reload={reloadKasa} />
+                ) : agent.id === 'postak' ? (
+                  <PostakPanel
+                    serverOnline={serverOnline}
+                    notice={postaNotice}
+                    onOpenKasa={() => {
+                      void reloadKasa();
+                      onSelectAgent('kasa');
+                    }}
+                    onOpenChronos={() => onSelectAgent('chronos')}
+                    onChange={onPostaChange}
+                  />
                 ) : agent.id === 'lexa' ? (
                   <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />
                 ) : agent.id === 'bit' ? (

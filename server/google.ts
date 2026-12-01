@@ -12,8 +12,14 @@ import { DATA_DIR, readJson, writeJson } from './store.ts';
 const CLIENT_FILE = 'google-client.json';
 const TOKEN_FILE = 'google-token.json';
 
-/** Čtení i zápis událostí + čtení kalendáře (kvůli volným termínům). */
-export const GOOGLE_SCOPES = ['https://www.googleapis.com/auth/calendar.events', 'https://www.googleapis.com/auth/calendar.readonly'];
+/** Kalendář: čtení i zápis událostí + čtení kalendáře (kvůli volným termínům). Gmail: čtení, štítky, koncepty, odeslání. */
+const GMAIL_MODIFY = 'https://www.googleapis.com/auth/gmail.modify';
+export const GOOGLE_SCOPES = [
+  'https://www.googleapis.com/auth/calendar.events',
+  'https://www.googleapis.com/auth/calendar.readonly',
+  GMAIL_MODIFY,
+  'https://www.googleapis.com/auth/gmail.send',
+];
 
 interface GoogleClient {
   clientId: string;
@@ -73,18 +79,21 @@ export async function googleStatus() {
     await saveSecret(TOKEN_FILE, tok);
   }
   const loginExpires = connected && tok?.obtained_at && GOOGLE_LOGIN_DAYS > 0 ? tok.obtained_at + GOOGLE_LOGIN_DAYS * 86_400_000 : null;
-  return { configured: !!client, connected, email: tok?.email ?? null, loginExpires };
+  const gmail = connected && (tok?.scope ?? '').split(' ').includes(GMAIL_MODIFY);
+  return { configured: !!client, connected, email: tok?.email ?? null, loginExpires, gmail };
 }
 
 // ---------------------------------------------------------------- OAuth
 
-const pendingStates = new Map<string, number>();
+/** Odkud přihlášení začalo (kam se po návratu vrátit): kalendář Chronose, nebo pošta Pošťáka. */
+export type AuthOrigin = 'kalendar' | 'posta';
+const pendingStates = new Map<string, { exp: number; from: AuthOrigin }>();
 
-export async function authUrl(redirectUri: string): Promise<string> {
+export async function authUrl(redirectUri: string, from: AuthOrigin = 'kalendar'): Promise<string> {
   const client = await loadClient();
-  if (!client) throw new Error('Nejdřív vlož Client ID a Client secret.');
+  if (!client) throw new Error('Nejdřív vlož Client ID a Client secret (v panelu Chronose, záložka Kalendář).');
   const state = randomBytes(16).toString('hex');
-  pendingStates.set(state, Date.now() + 10 * 60_000);
+  pendingStates.set(state, { exp: Date.now() + 10 * 60_000, from });
   const params = new URLSearchParams({
     client_id: client.clientId,
     redirect_uri: redirectUri,
@@ -110,10 +119,13 @@ async function tokenRequest(body: Record<string, string>) {
   return j;
 }
 
+/** Odkud přihlášení začalo (bez spotřebování „state“) – kvůli návratu na správný panel i při chybě. */
+export const authOrigin = (state: string): AuthOrigin => pendingStates.get(state)?.from ?? 'kalendar';
+
 export async function finishAuth(code: string, state: string, redirectUri: string) {
-  const exp = pendingStates.get(state);
+  const pending = pendingStates.get(state);
   pendingStates.delete(state);
-  if (!exp || exp < Date.now()) throw new Error('Přihlášení vypršelo nebo nepochází z městečka. Zkus to znovu.');
+  if (!pending || pending.exp < Date.now()) throw new Error('Přihlášení vypršelo nebo nepochází z městečka. Zkus to znovu.');
   const client = await loadClient();
   if (!client) throw new Error('Chybí Client ID a secret.');
   const j = await tokenRequest({
@@ -160,7 +172,7 @@ async function accessToken(force = false): Promise<string> {
       // aby panel Chronose hned nabídl nové přihlášení.
       token = null;
       await writeJson(TOKEN_FILE, null);
-      throw new Error('Přihlášení ke Googlu vypršelo. V panelu Chronose (záložka Kalendář) se prosím přihlas znovu – stačí jedno kliknutí.');
+      throw new Error('Přihlášení ke Googlu vypršelo. V panelu Chronose (záložka Kalendář) nebo Pošťáka se prosím přihlas znovu – stačí jedno kliknutí.');
     }
     throw err;
   }
@@ -174,6 +186,7 @@ export class NotConnectedError extends Error {
 
 /** Volání Google API (cesta za https://www.googleapis.com). Při vypršení tokenu ho jednou obnoví. */
 export async function googleApi(pathAndQuery: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
+  const service = pathAndQuery.startsWith('/gmail/') ? 'Gmail' : 'Google Kalendář';
   const call = async (tok: string) =>
     fetch(`https://www.googleapis.com${pathAndQuery}`, {
       method: init.method ?? 'GET',
@@ -185,14 +198,23 @@ export async function googleApi(pathAndQuery: string, init: { method?: string; b
   try {
     res = await call(await accessToken());
     if (res.status === 401) res = await call(await accessToken(true));
-    serviceOk('google', 'Google Kalendář');
+    serviceOk('google', 'Google');
   } catch (err) {
-    if (!(err instanceof NotConnectedError)) serviceFailed('google', 'Google Kalendář', err);
+    if (!(err instanceof NotConnectedError)) serviceFailed('google', 'Google', err);
     throw err;
   }
   if (res.status === 204) return null;
   const j = (await res.json().catch(() => ({}))) as Record<string, any>;
-  if (!res.ok) throw new Error(`Google Kalendář: ${j.error?.message ?? `HTTP ${res.status}`}`);
+  if (!res.ok) {
+    const m = String(j.error?.message ?? `HTTP ${res.status}`);
+    if (service === 'Gmail' && /has not been used|is disabled/i.test(m)) {
+      throw new Error('Gmail API není v tvém projektu Google Cloud zapnuté. V panelu Pošťáka je odkaz, kde ho jedním kliknutím povolíš.');
+    }
+    if (service === 'Gmail' && res.status === 403 && /insufficient/i.test(m)) {
+      throw new Error('Městečko zatím nemá povolený přístup ke Gmailu – v panelu Pošťáka se přihlas ke Googlu znovu.');
+    }
+    throw new Error(`${service}: ${m}`);
+  }
   return j;
 }
 
