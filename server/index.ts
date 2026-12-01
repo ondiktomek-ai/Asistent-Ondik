@@ -37,6 +37,8 @@ import {
   type UcetId,
 } from './posta.ts';
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
+import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
+import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
 import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
 import { agenda } from './calendar.ts';
 import { deletePoster, getPoster, listPosters } from './lexa.ts';
@@ -369,7 +371,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     return res.end();
   }
 
-  if (!authorized(req)) return json(res, 401, { error: 'Špatné heslo.' });
+  const wait = blockedFor(req);
+  if (wait) return json(res, 429, { error: `Moc špatných hesel – zkus to znovu za ${Math.ceil(wait / 60)} min.` });
+  if (!authorized(req)) {
+    // počítá se jen skutečný pokus o heslo (bez hesla je to jen ještě nepřihlášené okno)
+    if (PASSWORD && req.headers.authorization) recordFailure(req);
+    return json(res, 401, { error: 'Špatné heslo.' });
+  }
+  if (PASSWORD && req.headers.authorization) recordSuccess(req);
 
   // --- Google Kalendář (Chronos) ---
   if (url.pathname === '/api/google/status') return json(res, 200, await googleStatus());
@@ -529,6 +538,12 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     } catch (err) {
       return json(res, 400, { error: errorMessage(err) });
     }
+  }
+
+  // --- Záloha dat ---
+  if (url.pathname === '/api/zaloha') {
+    if (req.method === 'POST') return json(res, 200, await zalohovat());
+    return json(res, 200, await zalohaStav());
   }
 
   // --- Tým: útrata, společná paměť, spolupráce ---
@@ -705,6 +720,15 @@ function lanAddresses(): string[] {
 
 const server = createServer(async (req, res) => {
   const url = new URL(req.url ?? '/', 'http://localhost');
+  // jen tento počítač, domácí síť a Tailscale (z internetu nic)
+  if (!networkAllowed(req)) {
+    res.writeHead(403, { 'Content-Type': 'text/plain; charset=utf-8' });
+    return res.end('Městečko je dostupné jen z domácí sítě nebo přes Tailscale.');
+  }
+  // základní ochrana stránky (nevložit do cizího webu, nehádat typy souborů)
+  res.setHeader('X-Frame-Options', 'DENY');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  res.setHeader('Referrer-Policy', 'no-referrer');
   try {
     if (url.pathname.startsWith('/api/')) await handleApi(req, res, url);
     else await serveStatic(res, url);
@@ -727,6 +751,7 @@ onBeforeRestart(
 server.listen(PORT, HOST, () => {
   if (process.env.ZPRAVY !== 'vypnuto') startReporter();
   startMaintenance();
+  startZalohy();
   console.log(`🏙️  OndiVerse běží na http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${restartSupported() ? ' (spouštěč ho po pádu služeb sám restartuje)' : ''}`);
   if (!apiKeyConfigured()) console.warn('⚠️  Chybí ANTHROPIC_API_KEY – doplň ho do souboru .env (viz .env.example).');
   if (!PASSWORD) console.log('ℹ️  Bez OFFICE_PASSWORD je městečko dostupné jen z tohoto počítače. Pro přístup z telefonu nastav heslo.');

@@ -25,9 +25,14 @@ export const USD_CZK = Number(process.env.KURZ_USD) || 23;
 interface Bucket {
   usd: number;
   calls: number;
+  /** všechny vstupní tokeny (nové + zápis do cache + čtení z cache) */
   inTok: number;
   outTok: number;
   searches: number;
+  /** z toho přečteno z cache (10× levnější) – zapisuje se od 1. 12. 2026 */
+  cacheRead?: number;
+  /** z toho zapsáno do cache (1,25× dražší) */
+  cacheWrite?: number;
 }
 interface UsageFile {
   /** den (YYYY-MM-DD, pražský čas) → agent → součty */
@@ -67,6 +72,8 @@ export function recordUsage(agentId: string, model: string, usage: AnyUsage | nu
       b.inTok += usage.input_tokens + (usage.cache_creation_input_tokens ?? 0) + (usage.cache_read_input_tokens ?? 0);
       b.outTok += usage.output_tokens;
       b.searches += usage.server_tool_use?.web_search_requests ?? 0;
+      b.cacheRead = (b.cacheRead ?? 0) + (usage.cache_read_input_tokens ?? 0);
+      b.cacheWrite = (b.cacheWrite ?? 0) + (usage.cache_creation_input_tokens ?? 0);
       // necháme posledních ~120 dní
       const keep = Object.keys(f.days).sort().slice(-120);
       f.days = Object.fromEntries(keep.map((k) => [k, f.days[k]]));
@@ -79,10 +86,19 @@ export interface SpendSummary {
   today: { usd: number; czk: number; calls: number };
   month: { usd: number; czk: number; calls: number };
   /** útrata za tento měsíc podle agentů, od nejvyšší */
-  byAgent: { id: string; usd: number; czk: number; calls: number; searches: number }[];
+  byAgent: { id: string; usd: number; czk: number; calls: number; searches: number; cachePct: number | null }[];
   /** posledních 14 dní (pro malý graf) */
   days: { date: string; czk: number }[];
   rate: number;
+  /** kolik % vstupu tento měsíc šlo z cache (null = zatím neměřeno) */
+  cachePct: number | null;
+}
+
+/** Podíl vstupu z cache (jen z dnů, kdy se cache už měřila). */
+function cachePct(buckets: Bucket[]): number | null {
+  const measured = buckets.filter((b) => b.cacheRead !== undefined);
+  const input = measured.reduce((s, b) => s + b.inTok, 0);
+  return input ? Math.round((measured.reduce((s, b) => s + (b.cacheRead ?? 0), 0) / input) * 100) : null;
 }
 
 export async function getSpend(): Promise<SpendSummary> {
@@ -94,13 +110,14 @@ export async function getSpend(): Promise<SpendSummary> {
   const t = sum(Object.values(f.days[today] ?? {}));
   const monthDays = Object.entries(f.days).filter(([k]) => k.startsWith(month));
   const m = sum(monthDays.flatMap(([, v]) => Object.values(v)));
-  const agents: Record<string, { usd: number; calls: number; searches: number }> = {};
+  const agents: Record<string, { usd: number; calls: number; searches: number; buckets: Bucket[] }> = {};
   for (const [, v] of monthDays)
     for (const [id, b] of Object.entries(v)) {
-      const a = (agents[id] ??= { usd: 0, calls: 0, searches: 0 });
+      const a = (agents[id] ??= { usd: 0, calls: 0, searches: 0, buckets: [] });
       a.usd += b.usd;
       a.calls += b.calls;
       a.searches += b.searches;
+      a.buckets.push(b);
     }
   const czk = (usd: number) => Math.round(usd * USD_CZK * 100) / 100;
   const days: { date: string; czk: number }[] = [];
@@ -112,16 +129,20 @@ export async function getSpend(): Promise<SpendSummary> {
     today: { usd: t.usd, czk: czk(t.usd), calls: t.calls },
     month: { usd: m.usd, czk: czk(m.usd), calls: m.calls },
     byAgent: Object.entries(agents)
-      .map(([id, a]) => ({ id, ...a, czk: czk(a.usd) }))
+      .map(([id, { buckets, ...a }]) => ({ id, ...a, czk: czk(a.usd), cachePct: cachePct(buckets) }))
       .sort((a, b) => b.usd - a.usd),
     days,
     rate: USD_CZK,
+    cachePct: cachePct(monthDays.flatMap(([, v]) => Object.values(v))),
   };
 }
 
 /** Krátký text pro Bita. */
 export async function spendText(): Promise<string> {
   const s = await getSpend();
-  const top = s.byAgent.slice(0, 5).map((a) => `${a.id} ${a.czk.toFixed(2)} Kč`).join(', ');
-  return `Odhad útraty Claude API: dnes ${s.today.czk.toFixed(2)} Kč, tento měsíc ${s.month.czk.toFixed(2)} Kč (${s.month.calls} volání). Podle agentů: ${top || 'zatím nic'}. Přesná čísla jsou v Claude Console (Usage / Cost).`;
+  const top = s.byAgent
+    .slice(0, 5)
+    .map((a) => `${a.id} ${a.czk.toFixed(2)} Kč${a.cachePct !== null ? ` (z cache ${a.cachePct} %)` : ''}`)
+    .join(', ');
+  return `Odhad útraty Claude API: dnes ${s.today.czk.toFixed(2)} Kč, tento měsíc ${s.month.czk.toFixed(2)} Kč (${s.month.calls} volání)${s.cachePct !== null ? `, ze vstupu šlo ${s.cachePct} % z levné cache` : ''}. Podle agentů: ${top || 'zatím nic'}. Přesná čísla jsou v Claude Console (Usage / Cost).`;
 }

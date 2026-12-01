@@ -305,9 +305,11 @@ export const deleteResearchPoster = (id: string) => request<{ ok: true }>(`/api/
 export interface SpendSummary {
   today: { usd: number; czk: number; calls: number };
   month: { usd: number; czk: number; calls: number };
-  byAgent: { id: string; usd: number; czk: number; calls: number; searches: number }[];
+  byAgent: { id: string; usd: number; czk: number; calls: number; searches: number; cachePct: number | null }[];
   days: { date: string; czk: number }[];
   rate: number;
+  /** kolik % vstupu tento měsíc šlo z levné cache (null = zatím neměřeno) */
+  cachePct: number | null;
 }
 
 export type MemoryKind = 'uzivatel' | 'preference' | 'projekt' | 'ukol' | 'jine';

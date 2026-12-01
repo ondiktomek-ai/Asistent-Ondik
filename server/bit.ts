@@ -9,6 +9,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { apiKeyConfigured, claude } from './config.ts';
 import { checkInternet, netError, servicesHealth } from './net.ts';
+import { backupInCloud, zalohaStav } from './zaloha.ts';
 import { latestNews } from './news.ts';
 import { digestState } from './reporter.ts';
 import { getWeather } from './weather.ts';
@@ -159,6 +160,24 @@ async function checkData(): Promise<Check> {
   };
 }
 
+async function checkBackup(): Promise<Check> {
+  const base = { id: 'zaloha', name: 'Záloha dat' };
+  if (process.env.ZALOHA === 'ne') return { ...base, state: 'warn', detail: 'Zálohy jsou vypnuté (ZALOHA=ne).' };
+  const st = await zalohaStav();
+  const cloud = backupInCloud();
+  if (st.chyba) return { ...base, state: 'error', detail: `Poslední záloha se nepovedla: ${st.chyba}`, hint: `Složka záloh: ${st.slozka}` };
+  if (!st.posledni) return { ...base, state: 'info', detail: 'První záloha proběhne do minuty po spuštění.' };
+  const age = Date.now() - Date.parse(st.posledni);
+  const when = new Date(st.posledni).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (age > 3 * 86_400_000) return { ...base, state: 'warn', detail: `Poslední záloha je stará (${when}).`, hint: 'Běží městečko? Záloha se dělá jednou denně.' };
+  return {
+    ...base,
+    state: cloud ? 'ok' : 'warn',
+    detail: `Poslední ${when}, uloženo ${st.pocet} záloh${cloud ? ' v cloudu' : ' – jen na tomto disku'}.`,
+    hint: cloud ? undefined : 'Když odejde disk, zálohy zmizí s ním. Nastav ZALOHA_SLOZKA v .env na složku v osobním OneDrive nebo Google Disku.',
+  };
+}
+
 function checkServer(): Check {
   const up = Date.now() - startedAt;
   const upText = up < 3600_000 ? `${Math.round(up / 60_000)} min` : up < 48 * 3600_000 ? `${Math.round(hours(up))} h` : `${Math.round(up / 86_400_000)} dní`;
@@ -199,10 +218,20 @@ let running: Promise<Report> | null = null;
 
 export async function runChecks(): Promise<Report> {
   running ??= (async () => {
-    const [net, api, news, digests, weather, google, data, version] = await Promise.all([checkNet(), checkApi(), checkNews(), checkDigests(), checkWeather(), checkGoogle(), checkData(), checkVersion()]);
+    const [net, api, news, digests, weather, google, data, version, backup] = await Promise.all([
+      checkNet(),
+      checkApi(),
+      checkNews(),
+      checkDigests(),
+      checkWeather(),
+      checkGoogle(),
+      checkData(),
+      checkVersion(),
+      checkBackup(),
+    ]);
     last = {
       checkedAt: new Date().toISOString(),
-      checks: [net, api, google.check, news, digests, weather, data, version.check, checkServer()],
+      checks: [net, api, google.check, news, digests, weather, data, backup, version.check, checkServer()],
       alerts: [google.alert, version.alert].filter((a): a is NonNullable<typeof a> => !!a),
     };
     return last;

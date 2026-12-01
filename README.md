@@ -132,6 +132,26 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
   příčina (např. `ENOTFOUND` = DNS, `ETIMEDOUT` = vypršel čas, certifikát…), ne jen „fetch failed“.
 - **Log:** varování a chyby se zapisují do `data/log.txt` (při 1 MB se starý přesune do `log.old.txt`).
 
+## Zálohy
+
+- Jednou denně (a minutu po spuštění, když je poslední záloha starší než den) se složka `data/`
+  zabalí do `ondiverse-RRRR-MM-DD_HHMM.tar.gz`. Nechává se posledních 30 záloh.
+- Kam: `ZALOHA_SLOZKA` v `.env`, jinak osobní OneDrive (je-li přihlášený), jinak
+  `Dokumenty\OndiVerse zálohy`. **Nikdy školní/firemní OneDrive.** Bit hlídá, jestli záloha proběhla
+  a jestli je v cloudu. Vypnutí: `ZALOHA=ne`.
+- Přihlašovací údaje (tokeny Googlu a Microsoftu, heslo k Centru) se nezálohují – po obnově se jen
+  znovu přihlásíš.
+- **Obnova:** zavři okno serveru, rozbal zálohu do složky `data` (PowerShell ve složce městečka:
+  `tar -xzf "cesta\k\ondiverse-….tar.gz" -C data`) a spusť městečko ikonou.
+
+## Přístup a bezpečnost
+
+- Městečko pustí jen tento počítač, domácí síť a Tailscale (adresy 100.x). Z veřejného internetu
+  odpoví „jen z domácí sítě“. Vypnutí (nedoporučeno): `PRISTUP=vse`.
+- Po 8 špatných heslech během 15 minut se daná adresa (telefon) na 15 minut zablokuje. Tento počítač
+  se nezablokuje nikdy.
+- Přes Wi-Fi jde komunikace bez šifrování (http) – na cizí Wi-Fi otevírej městečko přes Tailscale.
+
 ## Automatické aktualizace
 
 - Městečko se **aktualizuje samo z GitHubu** – už není potřeba stahovat ZIP.

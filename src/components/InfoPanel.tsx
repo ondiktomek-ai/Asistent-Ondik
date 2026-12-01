@@ -182,6 +182,11 @@ export function InfoPanel(p: InfoPanelProps) {
                   .join(' · ')}
               </p>
             )}
+            {p.spend.cachePct !== null && (
+              <p className="info-next" title="Část vstupu, kterou Claude přečetl z mezipaměti – stojí 10× méně. Čím víc, tím levněji.">
+                ♻️ z levné cache {p.spend.cachePct} % vstupu
+              </p>
+            )}
           </section>
         )}
 
