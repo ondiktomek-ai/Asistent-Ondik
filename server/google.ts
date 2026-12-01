@@ -14,11 +14,14 @@ const TOKEN_FILE = 'google-token.json';
 
 /** Kalendář: čtení i zápis událostí + čtení kalendáře (kvůli volným termínům). Gmail: čtení, štítky, koncepty, odeslání. */
 const GMAIL_MODIFY = 'https://www.googleapis.com/auth/gmail.modify';
+/** Google Disk: jen soubory, které vytvoří městečko (zálohy) – ostatní tvoje soubory nevidí. */
+const DRIVE_FILE = 'https://www.googleapis.com/auth/drive.file';
 export const GOOGLE_SCOPES = [
   'https://www.googleapis.com/auth/calendar.events',
   'https://www.googleapis.com/auth/calendar.readonly',
   GMAIL_MODIFY,
   'https://www.googleapis.com/auth/gmail.send',
+  DRIVE_FILE,
 ];
 
 interface GoogleClient {
@@ -79,8 +82,10 @@ export async function googleStatus() {
     await saveSecret(TOKEN_FILE, tok);
   }
   const loginExpires = connected && tok?.obtained_at && GOOGLE_LOGIN_DAYS > 0 ? tok.obtained_at + GOOGLE_LOGIN_DAYS * 86_400_000 : null;
-  const gmail = connected && (tok?.scope ?? '').split(' ').includes(GMAIL_MODIFY);
-  return { configured: !!client, connected, email: tok?.email ?? null, loginExpires, gmail };
+  const scopes = (tok?.scope ?? '').split(' ');
+  const gmail = connected && scopes.includes(GMAIL_MODIFY);
+  const drive = connected && scopes.includes(DRIVE_FILE);
+  return { configured: !!client, connected, email: tok?.email ?? null, loginExpires, gmail, drive };
 }
 
 // ---------------------------------------------------------------- OAuth
@@ -185,14 +190,20 @@ export class NotConnectedError extends Error {
 }
 
 /** Volání Google API (cesta za https://www.googleapis.com). Při vypršení tokenu ho jednou obnoví. */
-export async function googleApi(pathAndQuery: string, init: { method?: string; body?: unknown } = {}): Promise<unknown> {
-  const service = pathAndQuery.startsWith('/gmail/') ? 'Gmail' : 'Google Kalendář';
+export async function googleApi(
+  pathAndQuery: string,
+  init: { method?: string; body?: unknown; raw?: { data: Buffer; contentType: string }; timeoutMs?: number } = {},
+): Promise<unknown> {
+  const service = pathAndQuery.startsWith('/gmail/') ? 'Gmail' : /^\/(upload\/)?drive\//.test(pathAndQuery) ? 'Google Disk' : 'Google Kalendář';
   const call = async (tok: string) =>
     fetch(`https://www.googleapis.com${pathAndQuery}`, {
       method: init.method ?? 'GET',
-      headers: { Authorization: `Bearer ${tok}`, ...(init.body ? { 'Content-Type': 'application/json' } : {}) },
-      body: init.body ? JSON.stringify(init.body) : undefined,
-      signal: AbortSignal.timeout(20000),
+      headers: {
+        Authorization: `Bearer ${tok}`,
+        ...(init.raw ? { 'Content-Type': init.raw.contentType } : init.body ? { 'Content-Type': 'application/json' } : {}),
+      },
+      body: init.raw ? new Uint8Array(init.raw.data) : init.body ? JSON.stringify(init.body) : undefined,
+      signal: AbortSignal.timeout(init.timeoutMs ?? 20000),
     });
   let res: Response;
   try {
@@ -209,6 +220,12 @@ export async function googleApi(pathAndQuery: string, init: { method?: string; b
     const m = String(j.error?.message ?? `HTTP ${res.status}`);
     if (service === 'Gmail' && /has not been used|is disabled/i.test(m)) {
       throw new Error('Gmail API není v tvém projektu Google Cloud zapnuté. V panelu Pošťáka je odkaz, kde ho jedním kliknutím povolíš.');
+    }
+    if (service === 'Google Disk' && /has not been used|is disabled/i.test(m)) {
+      throw new Error('Google Drive API není v tvém projektu Google Cloud zapnuté – povol ho na console.cloud.google.com/apis/library/drive.googleapis.com.');
+    }
+    if (service === 'Google Disk' && res.status === 403 && /insufficient/i.test(m)) {
+      throw new Error('Městečko zatím nemá povolený přístup ke Google Disku – přihlas se ke Googlu znovu (upozornění od Bita).');
     }
     if (service === 'Gmail' && res.status === 403 && /insufficient/i.test(m)) {
       throw new Error('Městečko zatím nemá povolený přístup ke Gmailu – v panelu Pošťáka se přihlas ke Googlu znovu.');

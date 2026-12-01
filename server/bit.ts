@@ -9,7 +9,7 @@ import path from 'node:path';
 import Anthropic from '@anthropic-ai/sdk';
 import { apiKeyConfigured, claude } from './config.ts';
 import { checkInternet, netError, servicesHealth } from './net.ts';
-import { backupInCloud, zalohaStav } from './zaloha.ts';
+import { zalohaStav } from './zaloha.ts';
 import { latestNews } from './news.ts';
 import { digestState } from './reporter.ts';
 import { getWeather } from './weather.ts';
@@ -164,18 +164,30 @@ async function checkBackup(): Promise<Check> {
   const base = { id: 'zaloha', name: 'Záloha dat' };
   if (process.env.ZALOHA === 'ne') return { ...base, state: 'warn', detail: 'Zálohy jsou vypnuté (ZALOHA=ne).' };
   const st = await zalohaStav();
-  const cloud = backupInCloud();
+  const fmt = (iso: string) => new Date(iso).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
   if (st.chyba) return { ...base, state: 'error', detail: `Poslední záloha se nepovedla: ${st.chyba}`, hint: `Složka záloh: ${st.slozka}` };
   if (!st.posledni) return { ...base, state: 'info', detail: 'První záloha proběhne do minuty po spuštění.' };
-  const age = Date.now() - Date.parse(st.posledni);
-  const when = new Date(st.posledni).toLocaleString('cs-CZ', { timeZone: 'Europe/Prague', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit' });
-  if (age > 3 * 86_400_000) return { ...base, state: 'warn', detail: `Poslední záloha je stará (${when}).`, hint: 'Běží městečko? Záloha se dělá jednou denně.' };
-  return {
-    ...base,
-    state: cloud ? 'ok' : 'warn',
-    detail: `Poslední ${when}, uloženo ${st.pocet} záloh${cloud ? ' v cloudu' : ' – jen na tomto disku'}.`,
-    hint: cloud ? undefined : 'Když odejde disk, zálohy zmizí s ním. Nastav ZALOHA_SLOZKA v .env na složku v osobním OneDrive nebo Google Disku.',
-  };
+  if (Date.now() - Date.parse(st.posledni) > 3 * 86_400_000) return { ...base, state: 'warn', detail: `Poslední záloha je stará (${fmt(st.posledni)}).`, hint: 'Běží městečko? Záloha se dělá jednou denně.' };
+  const local = `Poslední ${fmt(st.posledni)}, na disku ${st.pocet} záloh`;
+  if (!st.disk.pripojeno) {
+    return {
+      ...base,
+      state: 'warn',
+      detail: `${local} – jen na tomto počítači.`,
+      hint: 'Když odejde disk, zálohy zmizí s ním. Povol Google Drive API a přihlas se ke Googlu znovu (upozornění nahoře).',
+    };
+  }
+  if (st.disk.chyba) return { ...base, state: 'warn', detail: `${local}, ale na Google Disk se nenahrála: ${st.disk.chyba}` };
+  if (!st.disk.posledni) return { ...base, state: 'info', detail: `${local}. Na Google Disk se nahraje do hodiny.` };
+  return { ...base, state: 'ok', detail: `${local}, na Google Disku ${st.disk.pocet ?? '?'} (poslední ${fmt(st.disk.posledni)}).` };
+}
+
+/** Upozornění: Google je propojený, ale zálohy na Google Disk ještě nejsou povolené. */
+async function backupAlert(): Promise<Report['alerts'][number] | undefined> {
+  if (process.env.ZALOHA === 'ne') return undefined;
+  const g = await googleStatus().catch(() => null);
+  if (!g?.connected || g.drive) return undefined;
+  return { id: 'zaloha-disk', text: 'Zálohy na Google Disk: povol Google Drive API a přihlas se ke Googlu znovu', action: 'google-login' };
 }
 
 function checkServer(): Check {
@@ -229,10 +241,11 @@ export async function runChecks(): Promise<Report> {
       checkVersion(),
       checkBackup(),
     ]);
+    const diskAlert = await backupAlert();
     last = {
       checkedAt: new Date().toISOString(),
       checks: [net, api, google.check, news, digests, weather, data, backup, version.check, checkServer()],
-      alerts: [google.alert, version.alert].filter((a): a is NonNullable<typeof a> => !!a),
+      alerts: [google.alert, version.alert, diskAlert].filter((a): a is NonNullable<typeof a> => !!a),
     };
     return last;
   })().finally(() => {

@@ -136,9 +136,12 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
 
 - Jednou denně (a minutu po spuštění, když je poslední záloha starší než den) se složka `data/`
   zabalí do `ondiverse-RRRR-MM-DD_HHMM.tar.gz`. Nechává se posledních 30 záloh.
-- Kam: `ZALOHA_SLOZKA` v `.env`, jinak osobní OneDrive (je-li přihlášený), jinak
-  `Dokumenty\OndiVerse zálohy`. **Nikdy školní/firemní OneDrive.** Bit hlídá, jestli záloha proběhla
-  a jestli je v cloudu. Vypnutí: `ZALOHA=ne`.
+- Kam: na disk do `Dokumenty\OndiVerse zálohy` (jiná složka: `ZALOHA_SLOZKA` v `.env`) **a na
+  Google Disk** do složky „OndiVerse zálohy“ – přes stejné přihlášení ke Googlu jako kalendář a Gmail
+  (oprávnění `drive.file`: městečko vidí jen soubory, které samo vytvořilo). Na Google Disk je potřeba
+  jednou povolit Google Drive API v projektu Google Cloud a přihlásit se znovu (připomene Bit).
+  **Nikdy školní/firemní OneDrive.** Bit hlídá, jestli záloha proběhla a jestli je v cloudu.
+  Vypnutí: `ZALOHA=ne`.
 - Přihlašovací údaje (tokeny Googlu a Microsoftu, heslo k Centru) se nezálohují – po obnově se jen
   znovu přihlásíš.
 - **Obnova:** zavři okno serveru, rozbal zálohu do složky `data` (PowerShell ve složce městečka:
