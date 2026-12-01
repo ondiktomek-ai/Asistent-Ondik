@@ -47,7 +47,8 @@ export const gmail: Schranka = {
     };
     const metas = await Promise.all(
       (list.messages ?? []).map(
-        (m) => googleApi(`${B}/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject`) as Promise<GMeta>,
+        (m) =>
+          googleApi(`${B}/messages/${m.id}?format=metadata&metadataHeaders=From&metadataHeaders=To&metadataHeaders=Subject&metadataHeaders=List-Unsubscribe&metadataHeaders=Precedence`) as Promise<GMeta>,
       ),
     );
     return metas.map((m) => {
@@ -63,6 +64,8 @@ export const gmail: Schranka = {
         ukazka: decodeEntities(m.snippet ?? ''),
         neprectena: !!m.labelIds?.includes('UNREAD'),
         prilohy: m.payload?.mimeType === 'multipart/mixed',
+        hromadna: !!header(m, 'List-Unsubscribe') || /bulk|list/i.test(header(m, 'Precedence')),
+        kategorie: m.labelIds?.find((l) => l.startsWith('CATEGORY_') && l !== 'CATEGORY_PERSONAL')?.slice(9).toLowerCase(),
       };
     });
   },

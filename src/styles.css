@@ -5852,3 +5852,86 @@ button {
 .kasa-review h3 {
   font-size: 14px;
 }
+
+/* --- Pošťák: důležitost --- */
+.posta-levels button {
+  font-size: 12.5px;
+}
+
+.posta-group {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.posta-group h4 {
+  margin: 4px 0 0;
+  font-size: 13px;
+}
+
+.posta-group h4 small {
+  color: var(--muted);
+  font-weight: 400;
+}
+
+.posta-item.lvl-mega {
+  background: color-mix(in srgb, #ff5f6d 10%, var(--bg-2));
+}
+
+.posta-item.lvl-ostatni:not(:hover) {
+  opacity: 0.8;
+}
+
+.posta-why {
+  font-size: 12px;
+  color: #c9b98a;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.posta-level-pick {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.posta-level-pick button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.posta-level-pick button.active {
+  color: var(--text);
+  font-weight: 700;
+}
+
+.posta-level-pick button.active.mega {
+  border-color: #ff5f6d;
+  background: color-mix(in srgb, #ff5f6d 18%, transparent);
+}
+
+.posta-level-pick button.active.dulezite {
+  border-color: #f5b83d;
+  background: color-mix(in srgb, #f5b83d 18%, transparent);
+}
+
+.posta-level-pick button.active.ostatni {
+  border-color: #8f9bb5;
+  background: color-mix(in srgb, #8f9bb5 16%, transparent);
+}
+
+.posta-level-pick small {
+  color: var(--muted);
+  font-size: 11.5px;
+}
+
+.posta-inbox form.kasa-actions .kasa-search {
+  flex: 1 1 100%;
+}

@@ -16,7 +16,17 @@ export interface Zprava {
   ukazka: string;
   neprectena: boolean;
   prilohy: boolean;
+  /** hromadná zpráva (newsletter, reklama – má odkaz na odhlášení) */
+  hromadna?: boolean;
+  /** kategorie od Gmailu (promotions, social, updates, forums) */
+  kategorie?: string;
+  /** důležitost: mega = měl bys reagovat, dulezite = vzít v potaz, ostatni = reklamy, pozvánky… */
+  dulezitost?: Dulezitost;
+  /** proč (krátce) */
+  duvod?: string;
 }
+
+export type Dulezitost = 'mega' | 'dulezite' | 'ostatni';
 
 export interface UcetStav {
   id: UcetId;

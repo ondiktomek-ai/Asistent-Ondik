@@ -15,6 +15,12 @@ interface ImapConfig {
   heslo: string; // zašifrované
   imap: string; // host:port
   smtp: string; // host:port
+  /** odesílání (SMTP) funguje; když ne, Pošťák jen čte a koncepty ukládá do schránky */
+  odesilani?: boolean;
+  /** přihlašovací jméno pro SMTP (celá adresa, nebo jen část před @) */
+  smtpUser?: string;
+  /** proč odesílání nejde (hláška serveru) */
+  smtpChyba?: string;
 }
 
 export const CENTRUM_DEFAULT = { imap: 'imap.centrum.cz:993', smtp: 'smtp.centrum.cz:465' };
@@ -57,8 +63,28 @@ function friendly(err: unknown): Error {
   return err instanceof Error ? err : new Error(String(err));
 }
 
-/** Ověří přihlášení (IMAP i SMTP) a uloží ho. Heslo se ukládá zašifrované. */
-export async function saveCentrum(input: { email?: string; heslo?: string; imap?: string; smtp?: string }) {
+/** Zkusí odesílání (SMTP) na portech 465 i 587 a s celou adresou i jen jménem. Vrací, co funguje. */
+async function findSmtp(c: ImapConfig, heslo: string): Promise<{ smtp: string; user: string } | { chyba: string }> {
+  const { host, port } = hostPort(c.smtp, 465);
+  const ports = [...new Set([port, 465, 587])];
+  const users = [...new Set([c.email, c.email.split('@')[0]])];
+  let last = '';
+  for (const p of ports) {
+    for (const user of users) {
+      try {
+        await nodemailer.createTransport({ host, port: p, secure: p === 465, connectionTimeout: 15_000, greetingTimeout: 15_000, auth: { user, pass: heslo } }).verify();
+        return { smtp: `${host}:${p}`, user };
+      } catch (err) {
+        const e = err as { code?: string; response?: string; message?: string };
+        last = String(e.response || e.message || e.code || err).slice(0, 200);
+      }
+    }
+  }
+  return { chyba: last };
+}
+
+/** Ověří přihlášení a uloží ho (heslo zašifrované). Čtení (IMAP) musí fungovat, odesílání je volitelné. */
+export async function saveCentrum(input: { email?: string; heslo?: string; imap?: string; smtp?: string }): Promise<{ odesilani: boolean; smtpChyba?: string }> {
   const email = String(input.email ?? '').trim();
   const heslo = String(input.heslo ?? '');
   if (!/^[^@\s]+@[^@\s]+\.[a-z]{2,}$/i.test(email)) throw new Error('Zadej celou e-mailovou adresu (např. jmeno@centrum.cz).');
@@ -71,15 +97,26 @@ export async function saveCentrum(input: { email?: string; heslo?: string; imap?
   } catch (err) {
     throw friendly(err);
   }
-  const { host, port } = hostPort(c.smtp, 465);
-  try {
-    await nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: email, pass: heslo } }).verify();
-  } catch {
-    throw new Error('Čtení pošty funguje, ale odesílání (SMTP) Centrum odmítlo. Zkontroluj, že máš v Centru povolené odesílání z poštovních programů.');
+  const smtp = await findSmtp(c, heslo);
+  if ('chyba' in smtp) {
+    c.odesilani = false;
+    c.smtpChyba = smtp.chyba;
+    console.warn(`[pošťák] Centrum: čtení funguje, odesílání ne (${smtp.chyba})`);
+  } else {
+    c.odesilani = true;
+    c.smtp = smtp.smtp;
+    c.smtpUser = smtp.user;
   }
   c.heslo = await protect(heslo);
   config = c;
   await writeJson(FILE, c);
+  return { odesilani: !!c.odesilani, ...(c.smtpChyba ? { smtpChyba: c.smtpChyba } : {}) };
+}
+
+/** Umí Centrum odesílat? (null = nepropojeno) */
+export async function centrumOdesilani(): Promise<{ odesilani: boolean; chyba: string | null } | null> {
+  const c = await load();
+  return c ? { odesilani: c.odesilani !== false, chyba: c.smtpChyba ?? null } : null;
 }
 
 export async function removeCentrum() {
@@ -112,7 +149,11 @@ export const centrum: Schranka = {
           const crit = v.hledat ? { text: v.hledat, ...(v.jenNeprectene ? { seen: false } : {}) } : v.jenNeprectene ? { seen: false } : { all: true };
           const uids = ((await cl.search(crit, { uid: true })) || []).slice(-v.pocet);
           if (!uids.length) return [];
-          const msgs = await cl.fetchAll(uids.join(','), { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true }, { uid: true });
+          const msgs = await cl.fetchAll(
+            uids.join(','),
+            { uid: true, envelope: true, flags: true, bodyStructure: true, internalDate: true, headers: ['list-unsubscribe', 'precedence'] },
+            { uid: true },
+          );
           return msgs
             .map((m) => {
               const from = addr(m.envelope?.from);
@@ -128,6 +169,7 @@ export const centrum: Schranka = {
                 ukazka: '',
                 neprectena: !m.flags?.has('\\Seen'),
                 prilohy: /"disposition":"attachment"/i.test(bs),
+                hromadna: /list-unsubscribe|precedence:\s*(bulk|list)/i.test(m.headers?.toString() ?? ''),
               };
             })
             .sort((a, b) => b.datum.localeCompare(a.datum));
@@ -183,8 +225,11 @@ export const centrum: Schranka = {
   async odeslat(mime, prijemci) {
     const c = await load();
     if (!c) throw new Error('Centrum není propojené.');
+    if (c.odesilani === false) {
+      throw new Error('Centrum z městečka neodesílá (server odmítl přihlášení k odesílání). Koncept najdeš v Centru ve složce Koncepty a odešleš ho tam.');
+    }
     const { host, port } = hostPort(c.smtp, 465);
-    const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: c.email, pass: await unprotect(c.heslo) } });
+    const t = nodemailer.createTransport({ host, port, secure: port === 465, auth: { user: c.smtpUser ?? c.email, pass: await unprotect(c.heslo) } });
     await t.sendMail({ envelope: { from: c.email, to: prijemci }, raw: mime });
     // kopie do Odeslaných (SMTP ji tam samo nedá)
     await withImap(async (cl) => {

@@ -6,6 +6,7 @@ import {
   fetchPostaStav,
   fetchZprava,
   fetchZpravy,
+  nastavitDulezitostApi,
   odeslatOdpovedApi,
   odpojitSkolaApi,
   oznacitPrecteneApi,
@@ -18,6 +19,7 @@ import {
   stahnoutPrilohu,
   upravitOdpovedApi,
   zahoditOdpovedApi,
+  type Dulezitost,
   type Odpoved,
   type PostaStav,
   type UcetId,
@@ -28,6 +30,12 @@ import {
 const msg = (err: unknown) => (err instanceof Error ? err.message : 'Něco se nepovedlo.');
 const isLocal = () => ['localhost', '127.0.0.1', '[::1]'].includes(window.location.hostname);
 const UCET_BARVA: Record<UcetId, string> = { gmail: '#ea4335', centrum: '#f5a623', skola: '#2f7fe0' };
+const UROVNE: { id: Dulezitost; ikona: string; nazev: string; popis: string }[] = [
+  { id: 'mega', ikona: '🔴', nazev: 'Reagovat', popis: 'Měl bys odepsat nebo nějak reagovat' },
+  { id: 'dulezite', ikona: '🟡', nazev: 'Důležité', popis: 'Vzít v potaz' },
+  { id: 'ostatni', ikona: '⚪', nazev: 'Ostatní', popis: 'Reklamy, newslettery, pozvánky na akce' },
+];
+const uroven = (z: Zprava): Dulezitost => z.dulezitost ?? 'dulezite';
 
 function when(iso: string): string {
   const d = new Date(iso);
@@ -83,7 +91,12 @@ export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, o
       <div className="kasa-tabs" role="tablist">
         <button role="tab" aria-selected={view === 'posta'} className={view === 'posta' ? 'active' : ''} onClick={() => setView('posta')}>
           📥 Doručené
-          {connected.some((u) => u.neprectene) ? <span className="kasa-badge posta-badge">{connected.reduce((s, u) => s + (u.neprectene ?? 0), 0)}</span> : null}
+          {/* jen pošta, na kterou bys měl reagovat – počet všech nepřečtených (i reklam) nic neříká */}
+          {stav.mega ? (
+            <span className="kasa-badge bad" title="Nepřečtené e-maily, na které bys měl reagovat">
+              {stav.mega}
+            </span>
+          ) : null}
         </button>
         <button role="tab" aria-selected={view === 'odeslat'} className={view === 'odeslat' ? 'active' : ''} onClick={() => setView('odeslat')}>
           📤 K odeslání
@@ -115,6 +128,7 @@ export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, o
       ) : view === 'odeslat' ? (
         <Outbox
           odpovedi={odpovedi}
+          centrumOdesila={stav.centrumOdesilani?.odesilani !== false}
           reload={async () => {
             await loadOdpovedi();
             onChange();
@@ -137,13 +151,14 @@ function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPr
   const [list, setList] = useState<Zprava[] | null>(null);
   const [chyby, setChyby] = useState<{ ucet: UcetId; chyba: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<string | null>(null);
+  const [open, setOpen] = useState<Zprava | null>(null);
   const [compose, setCompose] = useState(false);
+  const [skupina, setSkupina] = useState<'dulezite' | 'ostatni' | 'vse'>('dulezite');
 
   const load = useCallback(() => {
     setError(null);
     setList(null);
-    fetchZpravy({ ucet, neprectene: jenNove, hledat: dotaz })
+    fetchZpravy({ ucet, neprectene: jenNove, hledat: dotaz, pocet: 30 })
       .then((r) => {
         setList(r.zpravy);
         setChyby(r.chyby);
@@ -158,7 +173,8 @@ function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPr
   if (open)
     return (
       <Detail
-        id={open}
+        id={open.id}
+        zprava={open}
         onBack={(changed) => {
           setOpen(null);
           if (changed) {
@@ -183,7 +199,6 @@ function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPr
           <button key={u.id} role="radio" aria-checked={ucet === u.id} className={ucet === u.id ? 'active' : ''} onClick={() => setUcet(u.id)} style={{ ['--c' as string]: UCET_BARVA[u.id] }}>
             <i className="posta-dot" />
             {u.nazev}
-            {u.neprectene ? ` (${u.neprectene})` : ''}
           </button>
         ))}
       </div>
@@ -219,37 +234,93 @@ function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPr
           {UCET_NAZEV[c.ucet]}: {c.chyba}
         </p>
       ))}
-      {!list ? (
-        <p className="hint">Načítám poštu…</p>
-      ) : list.length ? (
-        <ul className="posta-list">
-          {list.map((z) => (
-            <li key={z.id}>
-              <button className={`posta-item${z.neprectena ? ' unread' : ''}`} onClick={() => setOpen(z.id)} style={{ ['--c' as string]: UCET_BARVA[z.ucet] }}>
-                <span className="posta-item-top">
-                  <i className="posta-dot" title={UCET_NAZEV[z.ucet]} />
-                  <strong>{z.od || z.odEmail}</strong>
-                  <time>{when(z.datum)}</time>
-                </span>
-                <span className="posta-subject">
-                  {z.prilohy && '📎 '}
-                  {z.predmet}
-                </span>
-                {z.ukazka && <span className="posta-snippet">{z.ukazka}</span>}
-              </button>
-            </li>
+      {list && list.length > 0 && (
+        <div className="kasa-tabs posta-levels" role="tablist" aria-label="Důležitost">
+          {(
+            [
+              ['dulezite', `⭐ Důležité (${list.filter((z) => uroven(z) !== 'ostatni').length})`],
+              ['ostatni', `⚪ Ostatní (${list.filter((z) => uroven(z) === 'ostatni').length})`],
+              ['vse', 'Vše'],
+            ] as const
+          ).map(([id, label]) => (
+            <button key={id} role="tab" aria-selected={skupina === id} className={skupina === id ? 'active' : ''} onClick={() => setSkupina(id)}>
+              {label}
+            </button>
           ))}
-        </ul>
-      ) : (
+        </div>
+      )}
+      {!list ? (
+        <p className="hint">Načítám a třídím poštu…</p>
+      ) : !list.length ? (
         <p className="hint">{dotaz ? 'Nic jsem nenašel.' : jenNove ? 'Žádná nová pošta. 🎉' : 'Schránka je prázdná.'}</p>
+      ) : skupina === 'dulezite' ? (
+        <>
+          {UROVNE.slice(0, 2).map((u) => {
+            const items = list.filter((z) => uroven(z) === u.id);
+            return (
+              <section key={u.id} className={`posta-group ${u.id}`}>
+                <h4>
+                  {u.ikona} {u.id === 'mega' ? 'Měl bys reagovat' : 'Vzít v potaz'} <small>({items.length})</small>
+                </h4>
+                {items.length ? (
+                  <MailList items={items} onOpen={setOpen} />
+                ) : (
+                  <p className="hint">{u.id === 'mega' ? 'Nic, na co bys musel reagovat. 🎉' : 'Nic dalšího.'}</p>
+                )}
+              </section>
+            );
+          })}
+        </>
+      ) : (
+        <MailList items={skupina === 'ostatni' ? list.filter((z) => uroven(z) === 'ostatni') : list} onOpen={setOpen} showLevel={skupina === 'vse'} />
       )}
       <p className="hint posta-note">Pošťákovi můžeš i napsat (záložka Chat): „co je nového?“, „najdi rozvrh od třídní“, „odpověz Novákovi, že v pátek můžu“.</p>
     </div>
   );
 }
 
-function Detail({ id, onBack, onPrepared, onOpenKasa }: { id: string; onBack: (changed: boolean) => void; onPrepared: () => void; onOpenKasa: () => void }) {
+function MailList({ items, onOpen, showLevel = false }: { items: Zprava[]; onOpen: (z: Zprava) => void; showLevel?: boolean }) {
+  return (
+    <ul className="posta-list">
+      {items.map((z) => {
+        const u = UROVNE.find((x) => x.id === uroven(z))!;
+        return (
+          <li key={z.id}>
+            <button className={`posta-item lvl-${u.id}${z.neprectena ? ' unread' : ''}`} onClick={() => onOpen(z)} style={{ ['--c' as string]: UCET_BARVA[z.ucet] }}>
+              <span className="posta-item-top">
+                <i className="posta-dot" title={UCET_NAZEV[z.ucet]} />
+                {showLevel && <span title={u.popis}>{u.ikona}</span>}
+                <strong>{z.od || z.odEmail}</strong>
+                <time>{when(z.datum)}</time>
+              </span>
+              <span className="posta-subject">
+                {z.prilohy && '📎 '}
+                {z.predmet}
+              </span>
+              {z.duvod && u.id !== 'ostatni' ? <span className="posta-why">💡 {z.duvod}</span> : z.ukazka ? <span className="posta-snippet">{z.ukazka}</span> : null}
+            </button>
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+function Detail({
+  id,
+  zprava,
+  onBack,
+  onPrepared,
+  onOpenKasa,
+}: {
+  id: string;
+  zprava: Zprava;
+  onBack: (changed: boolean) => void;
+  onPrepared: () => void;
+  onOpenKasa: () => void;
+}) {
   const [z, setZ] = useState<ZpravaPlna | null>(null);
+  const [level, setLevel] = useState<Dulezitost>(uroven(zprava));
   const [error, setError] = useState<string | null>(null);
   const [reply, setReply] = useState(false);
   const [text, setText] = useState('');
@@ -298,6 +369,30 @@ function Detail({ id, onBack, onPrepared, onOpenKasa }: { id: string; onBack: (c
               {z.kopie && ` · kopie: ${z.kopie}`}
             </small>
           </header>
+          <div className="posta-level-pick" role="radiogroup" aria-label="Důležitost">
+            {UROVNE.map((u) => (
+              <button
+                key={u.id}
+                role="radio"
+                aria-checked={level === u.id}
+                className={level === u.id ? `active ${u.id}` : ''}
+                title={u.popis}
+                disabled={!!busy}
+                onClick={() =>
+                  level !== u.id &&
+                  void run('lvl', () => nastavitDulezitostApi({ id: z.id, odEmail: z.odEmail }, u.id)).then((ok) => {
+                    if (!ok) return;
+                    setLevel(u.id);
+                    setChanged(true);
+                    setInfo(`🏷️ Zapamatováno – i další e-maily od ${z.odEmail} budou „${u.nazev}“.`);
+                  })
+                }
+              >
+                {u.ikona} {u.nazev}
+              </button>
+            ))}
+            {zprava.duvod && <small>💡 {zprava.duvod}</small>}
+          </div>
           {z.prilohy.length > 0 && (
             <ul className="posta-attachments">
               {z.prilohy.map((p) => {
@@ -432,19 +527,19 @@ function Compose({ stav, onDone }: { stav: PostaStav; onDone: (prepared: boolean
 
 // ---------------------------------------------------------------- k odeslání
 
-function Outbox({ odpovedi, reload }: { odpovedi: Odpoved[]; reload: () => Promise<void> }) {
+function Outbox({ odpovedi, reload, centrumOdesila }: { odpovedi: Odpoved[]; reload: () => Promise<void>; centrumOdesila: boolean }) {
   if (!odpovedi.length)
     return <p className="hint">Nic nečeká na odeslání. Odpovědi, které připraví Pošťák (nebo ty u e-mailu), se objeví tady – a odejdou až po tvém kliknutí na Odeslat.</p>;
   return (
     <ul className="kasa-cards">
       {odpovedi.map((o) => (
-        <OutboxItem key={o.id} o={o} reload={reload} />
+        <OutboxItem key={o.id} o={o} reload={reload} canSend={o.ucet !== 'centrum' || centrumOdesila} />
       ))}
     </ul>
   );
 }
 
-function OutboxItem({ o, reload }: { o: Odpoved; reload: () => Promise<void> }) {
+function OutboxItem({ o, reload, canSend }: { o: Odpoved; reload: () => Promise<void>; canSend: boolean }) {
   const [f, setF] = useState({ komu: o.komu, kopie: o.kopie, predmet: o.predmet, text: o.text });
   const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -499,10 +594,15 @@ function OutboxItem({ o, reload }: { o: Odpoved; reload: () => Promise<void> }) 
         </label>
       </div>
       {error && <p className="error">{error}</p>}
+      {!canSend && (
+        <p className="hint">Centrum z městečka neodesílá – koncept najdeš na centrum.cz ve složce Koncepty a odešleš ho tam. Až ho odešleš, tady ho zahoď.</p>
+      )}
       <div className="kasa-actions">
-        <button className="kasa-primary" onClick={send} disabled={!!busy || !f.komu.trim()}>
-          {busy === 'send' ? '⏳ Odesílám…' : '📨 Odeslat'}
-        </button>
+        {canSend && (
+          <button className="kasa-primary" onClick={send} disabled={!!busy || !f.komu.trim()}>
+            {busy === 'send' ? '⏳ Odesílám…' : '📨 Odeslat'}
+          </button>
+        )}
         {dirty && (
           <button onClick={() => void run('save', () => upravitOdpovedApi(o.id, f))} disabled={!!busy}>
             💾 Uložit úpravy
@@ -531,13 +631,13 @@ function Accounts({ stav, reload, onOpenChronos }: { stav: PostaStav; reload: ()
   );
 }
 
-function AccountHead({ ucet, label }: { ucet: PostaStav['ucty'][number]; label: string }) {
+function AccountHead({ ucet, label, extra }: { ucet: PostaStav['ucty'][number]; label: string; extra?: string }) {
   return (
     <div className="posta-acc-head" style={{ ['--c' as string]: UCET_BARVA[ucet.id] }}>
       <i className="posta-dot" />
       <strong>{label}</strong>
       <span className={`kasa-state ${ucet.pripojeno ? (ucet.chyba ? 'warn' : 'ok') : 'off'}`}>
-        {ucet.pripojeno ? (ucet.chyba ? 'propojeno, ale hlásí chybu' : `✓ ${ucet.email ?? 'propojeno'}`) : 'nepropojeno'}
+        {ucet.pripojeno ? (ucet.chyba ? 'propojeno, ale hlásí chybu' : `✓ ${ucet.email ?? 'propojeno'}${extra ? ` · ${extra}` : ''}`) : 'nepropojeno'}
       </span>
     </div>
   );
@@ -593,6 +693,7 @@ function CentrumSetup({ stav, ucet, reload }: { stav: PostaStav; ucet: PostaStav
   const [more, setMore] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const odes = stav.centrumOdesilani;
   const save = async (e: React.FormEvent) => {
     e.preventDefault();
     setBusy(true);
@@ -609,10 +710,16 @@ function CentrumSetup({ stav, ucet, reload }: { stav: PostaStav; ucet: PostaStav
   };
   return (
     <section className="kasa-card">
-      <AccountHead ucet={ucet} label="Centrum.cz" />
+      <AccountHead ucet={ucet} label="Centrum.cz" extra={odes && !odes.odesilani ? 'jen čtení' : undefined} />
       {ucet.pripojeno ? (
         <>
           {ucet.chyba && <p className="error">{ucet.chyba}</p>}
+          {odes && !odes.odesilani && (
+            <p className="hint">
+              📖 Čtení funguje, <b>odesílání ne</b> – Centrum odmítlo přihlášení k odesílání{odes.chyba ? ` („${odes.chyba}“)` : ''}. Pošťák ti odpovědi z Centra uloží do Konceptů na
+              centrum.cz a odešleš je tam. Když v Centru povolíš odesílání z poštovních programů (nebo vytvoříš heslo pro aplikace), odpoj a propoj Centrum znovu.
+            </p>
+          )}
           <div className="kasa-actions">
             <button onClick={() => confirm('Odpojit Centrum? Uložené heslo se smaže.') && void removeCentrumApi().then(reload)}>Odpojit</button>
           </div>

@@ -294,17 +294,17 @@ export default function App() {
     const t = setInterval(() => void reloadPosta(), 5 * 60_000);
     return () => clearInterval(t);
   }, [serverOnline, reloadPosta, postakBusy]);
-  const postaUnread = posta?.ucty.reduce((s, u) => s + (u.neprectene ?? 0), 0) ?? 0;
 
   const robotNotes = useMemo(() => {
     const notes: Record<string, string> = {};
     if (bitAlerts.length) notes.bit = bitAlerts[0].text;
     if (kasaAlerts.length) notes.kasa = kasaAlerts[0].text;
     else if (kasa?.keKontrole.length) notes.kasa = `🧾 ${kasa.keKontrole.length}× faktura ke kontrole`;
+    // nad Pošťákem jen to podstatné: odpovědi k odeslání a pošta, na kterou bys měl reagovat (ne reklamy)
     if (posta?.odpovedi) notes.postak = `📤 ${posta.odpovedi}× čeká na odeslání`;
-    else if (postaUnread) notes.postak = `✉️ ${postaUnread} ${postaUnread === 1 ? 'nový e-mail' : postaUnread < 5 ? 'nové e-maily' : 'nových e-mailů'}`;
+    else if (posta?.mega) notes.postak = `🔴 ${posta.mega}× bys měl odepsat`;
     return notes;
-  }, [bitAlerts, kasaAlerts, kasa?.keKontrole.length, posta?.odpovedi, postaUnread]);
+  }, [bitAlerts, kasaAlerts, kasa?.keKontrole.length, posta?.odpovedi, posta?.mega]);
 
   // --- Chronos: připomínky 10 minut před událostí ---
   const { reminders, dismiss, events } = useReminders(serverOnline && !!status?.google?.connected);

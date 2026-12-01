@@ -19,7 +19,10 @@ import { digestState, generateDigest, getDigest, latestNews, startReporter } fro
 import { getWeather } from './weather.ts';
 import { authOrigin, authUrl, disconnect as googleDisconnect, finishAuth, googleStatus, saveClient } from './google.ts';
 import {
+  centrumInfo,
   fakturaDoKasy,
+  megaNeprectene,
+  zmenitDulezitost,
   odeslatOdpoved,
   oznacitPrectene,
   postaStav,
@@ -157,6 +160,8 @@ async function handlePosta(req: IncomingMessage, res: ServerResponse, url: URL) 
     return json(res, 200, {
       ucty: await postaStav(q.has('ted')),
       odpovedi: (await seznamOdpovedi()).length,
+      mega: megaNeprectene(),
+      centrumOdesilani: await centrumInfo(),
       skola: { ...(await skolaInfo()), presmerovani: MS_REDIRECT },
       centrum: CENTRUM_DEFAULT,
       google: await googleStatus(),
@@ -178,6 +183,11 @@ async function handlePosta(req: IncomingMessage, res: ServerResponse, url: URL) 
       'Cache-Control': 'no-store',
     });
     return res.end(a.data);
+  }
+  if (p === '/api/posta/dulezitost' && m === 'POST') {
+    const b = await body();
+    await zmenitDulezitost(String(b.id ?? ''), String(b.uroven) as 'mega' | 'dulezite' | 'ostatni', String(b.odEmail ?? ''), b.proOdesilatele !== false);
+    return json(res, 200, { ok: true });
   }
   if (p === '/api/posta/prectene' && m === 'POST') {
     await oznacitPrectene(String((await body()).id ?? ''));
@@ -220,9 +230,9 @@ async function handlePosta(req: IncomingMessage, res: ServerResponse, url: URL) 
   // propojení schránek
   if (p === '/api/posta/centrum' && m === 'POST') {
     localOnly();
-    await saveCentrum(await body());
+    const r = await saveCentrum(await body());
     resetPostaStav();
-    return json(res, 200, { ok: true });
+    return json(res, 200, { ok: true, ...r });
   }
   if (p === '/api/posta/centrum' && m === 'DELETE') {
     await removeCentrum();

@@ -517,6 +517,9 @@ export interface UcetStav {
 export interface PostaStav {
   ucty: UcetStav[];
   odpovedi: number;
+  /** nepřečtené zprávy, na které bys měl reagovat */
+  mega: number;
+  centrumOdesilani: { odesilani: boolean; chyba: string | null } | null;
   skola: { nastaveno: boolean; clientId: string | null; tenant: string | null; pripojeno: boolean; email: string | null; presmerovani: string };
   centrum: { imap: string; smtp: string };
   google: GoogleStatus;
@@ -533,7 +536,13 @@ export interface Zprava {
   ukazka: string;
   neprectena: boolean;
   prilohy: boolean;
+  hromadna?: boolean;
+  /** mega = měl bys reagovat, dulezite = vzít v potaz, ostatni = reklamy, pozvánky… */
+  dulezitost?: Dulezitost;
+  duvod?: string;
 }
+
+export type Dulezitost = 'mega' | 'dulezite' | 'ostatni';
 
 export interface ZpravaPlna {
   id: string;
@@ -575,7 +584,10 @@ export const pripravitOdpovedApi = (o: { naZpravu?: string; ucet?: UcetId; komu?
 export const upravitOdpovedApi = (id: string, o: { komu?: string; kopie?: string; predmet?: string; text?: string }) => request<Odpoved>(`/api/posta/odpovedi/${id}`, jsonInit('PATCH', o));
 export const odeslatOdpovedApi = (id: string) => request<Odpoved>(`/api/posta/odpovedi/${id}/odeslat`, { method: 'POST' });
 export const zahoditOdpovedApi = (id: string) => request<{ ok: true }>(`/api/posta/odpovedi/${id}`, { method: 'DELETE' });
-export const saveCentrumApi = (o: { email: string; heslo: string; imap?: string; smtp?: string }) => request<{ ok: true }>('/api/posta/centrum', jsonInit('POST', o));
+export const saveCentrumApi = (o: { email: string; heslo: string; imap?: string; smtp?: string }) =>
+  request<{ ok: true; odesilani: boolean; smtpChyba?: string }>('/api/posta/centrum', jsonInit('POST', o));
+export const nastavitDulezitostApi = (z: { id: string; odEmail: string }, uroven: Dulezitost, proOdesilatele = true) =>
+  request<{ ok: true }>('/api/posta/dulezitost', jsonInit('POST', { id: z.id, odEmail: z.odEmail, uroven, proOdesilatele }));
 export const removeCentrumApi = () => request<{ ok: true }>('/api/posta/centrum', { method: 'DELETE' });
 export const saveSkolaKlientApi = (clientId: string, tenant: string) => request<PostaStav['skola']>('/api/posta/skola/klient', jsonInit('POST', { clientId, tenant }));
 export const startSkolaAuthApi = () => request<{ url: string }>('/api/posta/skola/start', { method: 'POST' });
