@@ -629,6 +629,36 @@ export const saveSkolaKlientApi = (clientId: string, tenant: string) => request<
 export const startSkolaAuthApi = () => request<{ url: string }>('/api/posta/skola/start', { method: 'POST' });
 export const odpojitSkolaApi = () => request<{ ok: true }>('/api/posta/skola', { method: 'DELETE' });
 
+// --- Upozornění a Telegram ---
+
+export type KategorieUpozorneni = 'posta' | 'faktury' | 'kalendar' | 'mesto';
+
+export interface Upozorneni {
+  id: string;
+  at: string;
+  kat: KategorieUpozorneni;
+  ikona: string;
+  text: string;
+  agent: string;
+  precteno: boolean;
+  telefon: 'odeslano' | 'ticho' | 'vypnuto' | 'nepripojeno' | 'chyba';
+}
+
+export interface UpozorneniStav {
+  log: Upozorneni[];
+  neprectene: number;
+  nastaveni: { kategorie: Record<KategorieUpozorneni, boolean>; ticho: { od: string; do: string } | null };
+  kategorie: Record<KategorieUpozorneni, string>;
+  telegram: { nastaveno: boolean; bot: string | null; sparovano: boolean; komu: string | null; kod: string | null };
+}
+
+export const fetchUpozorneni = () => request<UpozorneniStav>('/api/upozorneni');
+export const precistUpozorneniApi = (id?: string) => request<{ ok: true }>('/api/upozorneni/precteno', jsonInit('POST', { id }));
+export const nastavitUpozorneniApi = (n: Partial<UpozorneniStav['nastaveni']>) => request<UpozorneniStav['nastaveni']>('/api/upozorneni/nastaveni', jsonInit('PATCH', n));
+export const nastavitTelegramApi = (token: string) => request<UpozorneniStav['telegram']>('/api/telegram', jsonInit('POST', { token }));
+export const odpojitTelegramApi = () => request<UpozorneniStav['telegram']>('/api/telegram', { method: 'DELETE' });
+export const zkusebniTelegramApi = () => request<{ ok: boolean }>('/api/telegram/test', { method: 'POST' });
+
 /** Stáhne přílohu e-mailu (s heslem městečka – proto přes fetch). */
 export async function stahnoutPrilohu(id: string, index: number, nazev: string): Promise<void> {
   const res = await fetch(`/api/posta/priloha?id=${encodeURIComponent(id)}&i=${index}`, { headers: headers() });

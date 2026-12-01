@@ -40,6 +40,8 @@ import {
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
 import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
+import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
+import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
 import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
 import { agenda } from './calendar.ts';
 import { deletePoster, getPoster, listPosters } from './lexa.ts';
@@ -543,6 +545,37 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
   }
 
+  // --- Upozornění a Telegram ---
+  if (url.pathname === '/api/upozorneni' && req.method === 'GET') return json(res, 200, { ...(await upozorneniStav()), telegram: await telegramStav() });
+  if (url.pathname === '/api/upozorneni/precteno' && req.method === 'POST') {
+    const b = (await readBody(req)) as { id?: string };
+    await precistUpozorneni(b.id);
+    return json(res, 200, { ok: true });
+  }
+  if (url.pathname === '/api/upozorneni/nastaveni' && req.method === 'PATCH') return json(res, 200, await nastavitUpozorneni((await readBody(req)) as Record<string, never>));
+  if (url.pathname === '/api/telegram') {
+    try {
+      if (req.method === 'POST') {
+        if (!isLocal(req)) return json(res, 403, { error: 'Bota propoj přímo na počítači, kde městečko běží.' });
+        return json(res, 200, await nastavitBota(String(((await readBody(req)) as { token?: string }).token ?? '')));
+      }
+      if (req.method === 'DELETE') {
+        await odpojitBota();
+        return json(res, 200, await telegramStav());
+      }
+      return json(res, 200, await telegramStav());
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+  if (url.pathname === '/api/telegram/test' && req.method === 'POST') {
+    try {
+      return json(res, 200, { ok: await zkusebniUpozorneni() });
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+
   // --- Záloha dat ---
   if (url.pathname === '/api/zaloha') {
     if (req.method === 'POST') return json(res, 200, await zalohovat());
@@ -755,6 +788,7 @@ server.listen(PORT, HOST, () => {
   if (process.env.ZPRAVY !== 'vypnuto') startReporter();
   startMaintenance();
   startZalohy();
+  startUpozorneni();
   console.log(`🏙️  OndiVerse běží na http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${restartSupported() ? ' (spouštěč ho po pádu služeb sám restartuje)' : ''}`);
   if (!apiKeyConfigured()) console.warn('⚠️  Chybí ANTHROPIC_API_KEY – doplň ho do souboru .env (viz .env.example).');
   if (!PASSWORD) console.log('ℹ️  Bez OFFICE_PASSWORD je městečko dostupné jen z tohoto počítače. Pro přístup z telefonu nastav heslo.');

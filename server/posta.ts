@@ -59,12 +59,12 @@ export const resetPostaStav = () => {
 };
 
 // nepřečtené „mega důležité“ (pro bublinu nad Pošťákem) – z posledního roztřídění
-const naposledy = new Map<string, { neprectena: boolean; u?: Dulezitost }>();
+const naposledy = new Map<string, { neprectena: boolean; u?: Dulezitost; od: string; predmet: string; ucet: UcetId; duvod?: string; datum: string }>();
 let naposledyAt = 0;
 let obnovaBezi = false;
 
 function zapamatovat(zpravy: Zprava[]) {
-  for (const z of zpravy) naposledy.set(z.id, { neprectena: z.neprectena, u: z.dulezitost });
+  for (const z of zpravy) naposledy.set(z.id, { neprectena: z.neprectena, u: z.dulezitost, od: z.od || z.odEmail, predmet: z.predmet, ucet: z.ucet, duvod: z.duvod, datum: z.datum });
   if (naposledy.size > 500) for (const k of [...naposledy.keys()].slice(0, naposledy.size - 500)) naposledy.delete(k);
 }
 
@@ -80,6 +80,12 @@ export function megaNeprectene(): number {
       .finally(() => (obnovaBezi = false));
   }
   return [...naposledy.values()].filter((z) => z.neprectena && z.u === 'mega').length;
+}
+
+/** Nepřečtené e-maily „reagovat“ z posledního roztřídění (pro upozornění do telefonu). */
+export function megaZpravy() {
+  megaNeprectene(); // případně spustí obnovu na pozadí
+  return [...naposledy.entries()].filter(([, z]) => z.neprectena && z.u === 'mega').map(([id, z]) => ({ id, ...z }));
 }
 
 export async function centrumInfo() {

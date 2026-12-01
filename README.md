@@ -132,6 +132,18 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
   příčina (např. `ENOTFOUND` = DNS, `ETIMEDOUT` = vypršel čas, certifikát…), ne jen „fetch failed“.
 - **Log:** varování a chyby se zapisují do `data/log.txt` (při 1 MB se starý přesune do `log.old.txt`).
 
+## Upozornění a Telegram
+
+- **🔔 v horní liště** = centrum upozornění: e-maily k vyřízení (🔴), faktury po splatnosti / k zaplacení
+  do 3 dnů / ke kontrole od Pošťáka, kalendář 15 min předem a chyby v městečku. Kliknutím otevřeš
+  agenta, který to řeší. Každá věc přijde jen jednou (faktury po splatnosti znovu po týdnu / 3 dnech).
+- **📱 Telegram:** v 🔔 → Telefon založíš bota u @BotFather, vložíš token a pošleš botovi párovací kód.
+  Bot pak posílá upozornění do telefonu (s tlačítky Upomínka / Zaplaceno / Přečteno) a odpovídá jen
+  tobě – co mu napíšeš, dostane Ondik a odpověď přijde zpátky. Příkaz `/stav` = krátký přehled.
+  Token je uložený zašifrovaně (`data/telegram.json`). Zprávy jdou přes servery Telegramu.
+- **⚙️ Nastavení:** které druhy upozornění posílat do telefonu, tiché hodiny (výchozí 22:00–7:00 –
+  v noci nic, ráno jedno shrnutí).
+
 ## Zálohy
 
 - Jednou denně (a minutu po spuštění, když je poslední záloha starší než den) se složka `data/`

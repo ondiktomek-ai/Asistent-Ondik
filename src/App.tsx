@@ -13,6 +13,8 @@ import {
   fetchStatus,
   fetchKasa,
   fetchPostaStav,
+  fetchUpozorneni,
+  type UpozorneniStav,
   type KasaState,
   type PostaStav,
   startGoogleAuth,
@@ -35,6 +37,7 @@ import { AGENTS, AGENT_BY_ID } from './world/agents';
 import { isVacantId } from './world/layout';
 import { World3D } from './world3d/World3D';
 import { AgentPanel } from './components/AgentPanel';
+import { NotifCenter } from './components/NotifCenter';
 import { useClock, type LightMode } from './hooks/useClock';
 
 const LIGHT_MODES: { id: LightMode; label: string }[] = [
@@ -294,6 +297,22 @@ export default function App() {
   }, [kasa]);
   const visibleKasaAlerts = kasaAlerts.filter((a) => !(snoozed[a.id] > Date.now()));
 
+  // --- Upozornění (🔔 v horní liště) ---
+  const [upozorneni, setUpozorneni] = useState<UpozorneniStav | null>(null);
+  const reloadUpozorneni = useCallback(
+    () =>
+      fetchUpozorneni()
+        .then(setUpozorneni)
+        .catch(() => {}),
+    [],
+  );
+  useEffect(() => {
+    if (!serverOnline) return;
+    void reloadUpozorneni();
+    const t = setInterval(() => void reloadUpozorneni(), 60_000);
+    return () => clearInterval(t);
+  }, [serverOnline, reloadUpozorneni]);
+
   // --- Pošťák: nepřečtená pošta a odpovědi k odeslání (bublina nad robotem) ---
   const [posta, setPosta] = useState<PostaStav | null>(null);
   const reloadPosta = useCallback(
@@ -494,6 +513,7 @@ export default function App() {
           ))}
         </nav>
         <div className="hud-right">
+          {serverOnline && <NotifCenter stav={upozorneni} reload={reloadUpozorneni} onSelect={setSelectedId} />}
           <button className={`jarvis-btn${jarvisOpen ? ' on' : ''}`} onClick={() => openJarvis()} title="Jarvis: mluvené hlášení a hlasový rozhovor">
             <span className="jarvis-btn-orb" aria-hidden />
             Jarvis
