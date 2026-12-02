@@ -12,7 +12,10 @@ export interface ServerStatus {
   version?: string | null;
 }
 
-export type ChatAttachment = { kind: 'lexa-poster'; id: string; title: string } | { kind: 'link'; id: string; title: string; url: string };
+export type ChatAttachment =
+  | { kind: 'lexa-poster'; id: string; title: string }
+  | { kind: 'link'; id: string; title: string; url: string }
+  | { kind: 'dokument'; id: string; title: string };
 
 export interface ChatMessage {
   role: 'user' | 'assistant';
@@ -708,5 +711,79 @@ export async function openFakturaSoubor(id: string): Promise<void> {
   const url = URL.createObjectURL(await res.blob());
   if (win) win.location.href = url;
   else window.open(url, '_blank');
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+// --- Archivář: dokumenty ---
+
+export type DokTyp = 'pdf' | 'word' | 'tabulka' | 'prezentace' | 'text' | 'obrazek';
+export type DokDruh = 'smlouva' | 'faktura' | 'uctenka' | 'vypis' | 'pojisteni' | 'dane' | 'urad' | 'zdravi' | 'skola' | 'navod' | 'zivotopis' | 'jine';
+
+export interface Dokument {
+  id: string;
+  nazev: string;
+  cesta: string;
+  slozka: string;
+  typ: DokTyp;
+  druh: DokDruh;
+  velikost: number;
+  zmeneno: string;
+  obsah: boolean;
+  pozn?: string;
+  ukazka?: string;
+}
+
+export interface ArchivStav {
+  slozky: string[];
+  navrh: string[];
+  pocet: number;
+  sObsahem: number;
+  indexovano: string | null;
+  bezi: boolean;
+  chyby: string[];
+  druhy: Partial<Record<DokDruh, number>>;
+  /** okno běží přímo na počítači s městečkem (jen tam jde měnit složky) */
+  mistni: boolean;
+}
+
+export const fetchArchiv = () => request<ArchivStav>('/api/archiv');
+export const fetchDokumenty = (o: { hledat?: string; druh?: string; typ?: string; pocet?: number }) => {
+  const q = new URLSearchParams();
+  if (o.hledat) q.set('hledat', o.hledat);
+  if (o.druh) q.set('druh', o.druh);
+  if (o.typ) q.set('typ', o.typ);
+  if (o.pocet) q.set('pocet', String(o.pocet));
+  return request<{ celkem: number; dokumenty: Dokument[] }>(`/api/archiv/dokumenty?${q}`);
+};
+export const nastavitSlozkyApi = (slozky: string[]) => request<{ slozky: string[] }>('/api/archiv/slozky', jsonInit('POST', { slozky }));
+export const preindexovatApi = () => request<{ pocet: number; chyby: string[] }>('/api/archiv/indexovat', { method: 'POST' });
+
+/**
+ * Otevře dokument z archivu (s heslem městečka – proto přes fetch). PDF a obrázky se ukážou
+ * v nové kartě, ostatní (Word, Excel…) se stáhnou. Volat přímo z kliknutí.
+ */
+export async function otevritDokument(id: string, nazev: string): Promise<void> {
+  const ukazat = /\.(pdf|jpe?g|png)$/i.test(nazev);
+  const win = ukazat ? window.open('', '_blank') : null;
+  const res = await fetch(`/api/archiv/dokument/${id}${ukazat ? '?zobrazit=1' : ''}`, { headers: headers() });
+  if (!res.ok) {
+    win?.close();
+    let msg = 'Dokument se nepodařilo otevřít.';
+    try {
+      msg = ((await res.json()) as { error?: string }).error ?? msg;
+    } catch {
+      // nebyl to JSON
+    }
+    throw new ApiError(res.status, msg);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  // když prohlížeč nové okno zablokoval, dokument se aspoň stáhne
+  if (win) win.location.href = url;
+  else {
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = nazev;
+    a.click();
+  }
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }

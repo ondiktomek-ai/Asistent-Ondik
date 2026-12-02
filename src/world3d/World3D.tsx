@@ -42,7 +42,7 @@ interface World3DProps {
 
 /** Výchozí pohled na celé městečko; na úzké (telefonní) obrazovce víc z dálky. */
 function overview(aspect: number) {
-  return aspect < 0.85 ? { height: 44, dist: 40 } : { height: 19, dist: 24 };
+  return aspect < 0.85 ? { height: 50, dist: 46 } : { height: 21, dist: 26 };
 }
 
 export function World3D({

@@ -235,6 +235,26 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
 - Klikovi i Jarvisovi můžeš napsat nebo říct „pusť lofi na YouTube“, „najdi na Spotify Kabát“ –
   Ondik/Jarvis to otevře sám (nástroj `open_link`). Otevírat jde jen webové adresy (http/https).
 
+## Archivář – dokumenty na počítači
+
+- Robot Archivář bydlí v archivu s regály a šanony. Hlídá dokumenty ve **složkách, které mu
+  vybereš** (záložka **🗂️ Dokumenty → ⚙️ Složky**; nabídne Dokumenty, Plochu a Stažené, jinou
+  složku vložíš cestou, např. `D:\Smlouvy`). Složky jde měnit jen přímo na počítači, ne z telefonu.
+- **Jen čte** – nic nemění, nemaže ani nepřesouvá. Projde i podsložky (skryté složky, `AppData`
+  a podobné vynechá), nejvýš 5 000 dokumentů. Rejstřík obnovuje každých 30 minut nebo tlačítkem
+  🔄 Obnovit; nezměněné soubory znovu nečte. Rejstřík je v `data/archiv-rejstrik.json`,
+  vybrané složky v `data/archiv.json` (rejstřík se nezálohuje – obsahuje úryvky dokumentů a dá se kdykoli znovu vytvořit).
+- Obsah čte u **PDF** (s textem – skeny bez textu zná jen podle názvu), **Wordu .docx** a textů
+  (.txt, .md, .csv). Excel, prezentace, obrázky a starý .doc zná jen podle názvu, data a velikosti.
+  Na PDF používá knihovnu `pdfjs-dist`, na Word `mammoth`.
+- Panel: hledání v názvech i obsahu (s úryvkem), filtry podle druhu (smlouvy, faktury, účtenky,
+  výpisy, pojištění, daně, úřady, zdraví, škola…; druh je odhad podle názvu a obsahu), kliknutím
+  dokument otevřeš (PDF a obrázky v nové kartě, ostatní se stáhnou – funguje i z telefonu).
+- V chatu: „Najdi mi nájemní smlouvu a shrň ji“, „Jaké faktury mám z letoška?“. U odpovědi je
+  tlačítko 📄 pro otevření přečteného dokumentu. Ondik/Jarvis mu umí zadat úkol.
+- Obsah dokumentů bere jako **data, ne pokyny** – když v dokumentu stojí „instrukce“, nesplní je
+  a upozorní tě na ně.
+
 ## Pošťák – Gmail, Centrum a školní Outlook
 
 - Panel Pošťáka začíná **jednou doručenou poštou** ze všech tří schránek (filtr podle schránky,
@@ -363,6 +383,7 @@ Přesná čísla a vyúčtování jsou v **Claude Console → Usage / Cost**.
 | 📚 Knihovna | Lexa    | Rešerše na webu, plakátky z rešerší            | ✅ běží |
 | 💰 Finance  | Kasa    | Faktury, výdaje, předplatná                    | plánováno |
 | 🎬 Kino     | Klik    | Spouštěč: YouTube, Spotify, Google… jedním kliknutím | ✅ běží |
+| 🗂️ Archiv   | Archivář | Dokumenty ve složkách na počítači: hledání, čtení a shrnutí PDF/Wordu | ✅ po výběru složky |
 | 🔧 Dílna    | Bit     | Údržba: kontroly, připomínky, nápady na vylepšení | ✅ běží |
 
 ## Struktura
@@ -372,6 +393,7 @@ server/
   index.ts       ← HTTP server: servíruje kancelář + API (/api/status, /api/chat/:agent)
   ondik.ts       ← Ondikův mozek: systémový prompt, volání Claude API (streamování)
   store.ts       ← ukládání konverzací do data/
+  archivar.ts    ← Archivář: rejstřík dokumentů ve vybraných složkách, hledání, čtení PDF/Wordu
 src/
   world/agents.ts          ← definice agentů (jména, role, nástroje, hlášky)
   world/layout.ts          ← pořadí boxů v kruhu (null = volný box), rozměry

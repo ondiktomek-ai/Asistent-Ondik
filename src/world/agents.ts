@@ -163,6 +163,25 @@ export const AGENTS: AgentDef[] = [
     ],
     idleLines: ['Popcorn je hotový! 🍿', 'Co pustíme?', 'Spotify, nebo YouTube?', '▶️ Play!', 'Hlasitost na max!'],
   },
+  {
+    id: 'archivar',
+    name: 'Archivář',
+    role: 'Správce dokumentů',
+    roomName: 'Archiv',
+    icon: '🗂️',
+    color: '#c98b4a',
+    theme: 'archive',
+    status: 'setup',
+    description:
+      'Bydlí v archivu mezi regály a šanony. Hlídá dokumenty ve složkách, které mu svěříš na počítači – smlouvy, faktury, PDF, Word i texty. Najde je podle názvu i obsahu, přečte a shrne a otevře ti je jedním kliknutím. Jen čte – nic nemění ani nemaže.',
+    duties: ['Rejstřík dokumentů ve vybraných složkách', 'Hledání podle názvu i obsahu (PDF, Word, texty)', 'Shrnutí smluv, faktur a dalších dokumentů', 'Třídění podle druhu: smlouvy, faktury, pojištění…'],
+    tools: [
+      { name: 'Složky v počítači', description: 'Jen čtení vybraných složek (např. Dokumenty), rejstřík se obnovuje každých 30 minut', status: 'connected' },
+      { name: 'Čtení PDF a Wordu', description: 'Text z PDF (ne ze skenů) a z Word dokumentů .docx', status: 'connected' },
+      { name: 'Google Disk', description: 'Dokumenty z Google Disku – možná později', status: 'planned' },
+    ],
+    idleLines: ['Kde je ten šanon…', 'Všechno má své místo.', 'Založeno! 🗂️', 'Smlouvy vlevo, faktury vpravo.', 'Prach z regálů pryč.'],
+  },
 ];
 
 export const AGENT_BY_ID: Record<string, AgentDef> = Object.fromEntries(AGENTS.map((a) => [a.id, a]));

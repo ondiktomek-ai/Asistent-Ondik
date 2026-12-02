@@ -28,6 +28,10 @@ import {
   Speaker,
   Popcorn,
   Sofa,
+  BinderShelf,
+  PaperPile,
+  Stamp,
+  StepLadder,
   B,
 } from './props';
 
@@ -192,6 +196,32 @@ export const INTERIORS: Record<Exclude<ThemeId, 'townhall'>, Interior> = {
       [-1.0, 0, 0.5],
       [2.4, 0, 1.4],
       [0.2, 0, 1.7],
+    ],
+  },
+  archive: {
+    floor: '#5a4632',
+    render: ({ accent, night }) => (
+      <>
+        <BinderShelf p={[0.35, 0, -2.12]} w={1.7} seed={5} />
+        <BinderShelf p={[2.1, 0, -2.12]} w={1.5} seed={9} />
+        <BinderShelf p={[2.62, 0, -0.35]} r={-Math.PI / 2} w={1.3} h={1.6} seed={13} />
+        <StepLadder p={[1.3, 0, -1.6]} r={0.2} />
+        <Rug p={[0.6, 0, 0.6]} w={2.2} d={1.8} color={accent} />
+        <Desk p={[0.6, 0, 0.2]} w={1.5} screen="#ffe0b3" />
+        <PaperPile p={[0.1, 0.77, 0.15]} r={0.25} />
+        <Stamp p={[0.85, 0.77, 0.28]} />
+        <Cabinet p={[1.75, 0, 1.95]} h={0.66} />
+        <Cabinet p={[2.3, 0, 1.95]} h={0.66} />
+        <FloorLamp p={[2.7, 0, 1.0]} on={night} />
+        <Plant p={[-0.6, 0, 1.9]} s={0.9} />
+      </>
+    ),
+    spots: [
+      [0.6, 0, 1.1],
+      [0.4, 0, -1.4],
+      [2.0, 0, -1.4],
+      [1.9, 0, -0.3],
+      [-1.0, 0, 0.5],
     ],
   },
   workshop: {

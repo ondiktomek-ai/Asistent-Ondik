@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createBriefing, launch, onServerPc, sendMessage, type Briefing, type BriefingSegment, type ChatAttachment, type SegmentKind } from '../api';
+import { createBriefing, launch, onServerPc, otevritDokument, sendMessage, type Briefing, type BriefingSegment, type ChatAttachment, type SegmentKind } from '../api';
 import { JarvisOrb, type OrbState } from './JarvisOrb';
 import { BriefingStage } from './BriefingStage';
 import { canAutoplay, loadAutopilot, saveAutopilot, type AutopilotSettings } from './autopilot';
@@ -769,6 +769,12 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
                 <div className="jv-card-head">▶️ {onServerPc() ? 'Otevřeno v prohlížeči' : 'Odkaz od Klika'}</div>
                 <strong>{p.title}</strong>
                 <small>{onServerPc() ? 'Otevřít znovu →' : 'Klepni pro otevření →'}</small>
+              </button>
+            ) : p.kind === 'dokument' ? (
+              <button key={p.id} className="jv-card jarvis-poster jarvis-link" onClick={() => void otevritDokument(p.id, p.title).catch(() => {})}>
+                <div className="jv-card-head">📄 Dokument od Archiváře</div>
+                <strong>{p.title}</strong>
+                <small>Otevřít →</small>
               </button>
             ) : (
               <button

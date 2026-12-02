@@ -5,7 +5,9 @@ import type Anthropic from '@anthropic-ai/sdk';
 export type ChatAttachment =
   | { kind: 'lexa-poster'; id: string; title: string }
   /** odkaz, který agent otevřel (na počítači se otevře sám, na telefonu je to tlačítko) */
-  | { kind: 'link'; id: string; title: string; url: string };
+  | { kind: 'link'; id: string; title: string; url: string }
+  /** dokument z Archivářova archivu (tlačítko ho otevře/stáhne) */
+  | { kind: 'dokument'; id: string; title: string };
 
 export interface DisplayMessage {
   role: 'user' | 'assistant';
