@@ -118,10 +118,19 @@ export const AGENTS: AgentDef[] = [
     theme: 'finance',
     status: 'setup',
     description:
-      'Hlídá peníze, které máš hned k dispozici – osobní i firemní účet. Zapisuje příjmy a výdaje, eviduje tvoje vystavené faktury, z nahrané faktury sama založí zákazníka a hlídá splatnosti.',
-    duties: ['Zůstatky osobního a firemního účtu', 'Zápis příjmů a výdajů (i přes chat)', 'Faktury: zaplaceno / čeká / po splatnosti', 'Zákazníci z hlaviček faktur'],
+      'Hlídá peníze, které máš hned k dispozici – osobní i firemní účet. Zapisuje příjmy a výdaje po kategoriích, ukáže měsíční přehled s grafy, hlídá předplatná a pravidelné platby, eviduje faktury a hlídá splatnosti.',
+    duties: [
+      'Zůstatky osobního a firemního účtu',
+      'Zápis příjmů a výdajů po kategoriích (i přes chat)',
+      'Měsíční přehled: kam jdou peníze, srovnání s minulým měsícem',
+      'Předplatná a pravidelné platby – připomínka den předem',
+      'Faktury: zaplaceno / čeká / po splatnosti',
+      'Zákazníci z hlaviček faktur',
+    ],
     tools: [
-      { name: 'Kasa', description: 'Osobní a firemní účet, příjmy a výdaje', status: 'connected' },
+      { name: 'Kasa', description: 'Osobní a firemní účet, příjmy a výdaje po kategoriích', status: 'connected' },
+      { name: 'Měsíční přehled', description: 'Grafy výdajů podle kategorií a příjmů/výdajů za 6 měsíců', status: 'connected' },
+      { name: 'Předplatná', description: 'Pravidelné platby, připomínka den předem, zápis jedním klepnutím', status: 'connected' },
       { name: 'Čtení faktur', description: 'Z PDF nebo fotky vyčte zákazníka, částku a splatnost (Claude)', status: 'connected' },
       { name: 'Faktury z e-mailu', description: 'Pošťák přinese fakturu z přílohy, ty ji jen potvrdíš', status: 'connected' },
     ],

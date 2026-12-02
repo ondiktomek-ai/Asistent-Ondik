@@ -411,6 +411,32 @@ export interface Pohyb {
   datum: string;
   fakturaId?: string;
   uprava?: boolean;
+  /** chybí u starších záznamů = „Ostatní“ */
+  kategorie?: string;
+  platbaId?: string;
+}
+
+export type Perioda = 'mesicne' | 'rocne';
+
+/** Pravidelná platba / předplatné. */
+export interface Platba {
+  id: string;
+  nazev: string;
+  castka: number;
+  ucet: Ucet;
+  kategorie: string;
+  perioda: Perioda;
+  den: number;
+  mesic?: number;
+  od: string;
+  posledni?: string;
+  poznamka?: string;
+  /** nejbližší nevyřízený termín */
+  dalsi: string;
+  /** dní do něj (záporné = nezapsaný po termínu) */
+  dni: number;
+  /** průměr za měsíc */
+  mesicne: number;
 }
 
 export interface ZakaznikUdaje {
@@ -478,6 +504,10 @@ export interface Faktura {
 
 export interface KasaState {
   ucty: { id: Ucet; nazev: string; zustatek: number; mesic: { prijmy: number; vydaje: number } }[];
+  /** kategorie k výběru (základní + vlastní) */
+  kategorie: { vydaj: string[]; prijem: string[] };
+  platby: Platba[];
+  platbyMesicne: Record<Ucet, number>;
   pohyby: Pohyb[];
   faktury: Faktura[];
   zakaznici: Zakaznik[];
@@ -512,8 +542,14 @@ export interface FakturaNavrh {
 }
 
 export const fetchKasa = () => request<KasaState>('/api/kasa');
-export const addPohybApi = (p: { ucet: Ucet; typ: 'prijem' | 'vydaj'; castka: number | string; popis: string; datum?: string }) =>
+export const addPohybApi = (p: { ucet: Ucet; typ: 'prijem' | 'vydaj'; castka: number | string; popis: string; datum?: string; kategorie?: string }) =>
   request<Pohyb>('/api/kasa/pohyby', jsonInit('POST', p));
+export const updatePohybApi = (id: string, patch: { kategorie?: string; popis?: string }) => request<Pohyb>(`/api/kasa/pohyby/${id}`, jsonInit('PATCH', patch));
+export const addPlatbaApi = (p: Record<string, unknown>) => request<Platba>('/api/kasa/platby', jsonInit('POST', p));
+export const updatePlatbaApi = (id: string, p: Record<string, unknown>) => request<Platba>(`/api/kasa/platby/${id}`, jsonInit('PATCH', p));
+export const deletePlatbaApi = (id: string) => request<Platba>(`/api/kasa/platby/${id}`, { method: 'DELETE' });
+export const zapsatPlatbuApi = (id: string, termin: string, preskocit = false) =>
+  request<{ pohyb: Pohyb | null; termin: string }>(`/api/kasa/platby/${id}/${preskocit ? 'preskocit' : 'zapsat'}`, jsonInit('POST', { termin }));
 export const deletePohybApi = (id: string) => request<{ ok: true }>(`/api/kasa/pohyby/${id}`, { method: 'DELETE' });
 export const setZustatekApi = (ucet: Ucet, castka: number | string) => request<{ pohyb: Pohyb | null }>('/api/kasa/zustatek', jsonInit('POST', { ucet, castka }));
 export const addFakturaApi = (f: Record<string, unknown>) => request<Faktura>('/api/kasa/faktury', jsonInit('POST', f));
@@ -657,7 +693,7 @@ export const fetchTrh = () => request<Trh>('/api/trh');
 
 // --- Upozornění a Telegram ---
 
-export type KategorieUpozorneni = 'posta' | 'faktury' | 'kalendar' | 'mesto';
+export type KategorieUpozorneni = 'posta' | 'faktury' | 'platby' | 'kalendar' | 'mesto';
 
 export interface Upozorneni {
   id: string;
@@ -668,6 +704,8 @@ export interface Upozorneni {
   agent: string;
   precteno: boolean;
   telefon: 'odeslano' | 'ticho' | 'vypnuto' | 'nepripojeno' | 'chyba';
+  /** rychlé akce (stejné jako tlačítka v Telegramu) */
+  tlacitka?: { text: string; akce: string }[];
 }
 
 export interface UpozorneniStav {
@@ -680,6 +718,7 @@ export interface UpozorneniStav {
 
 export const fetchUpozorneni = () => request<UpozorneniStav>('/api/upozorneni');
 export const precistUpozorneniApi = (id?: string) => request<{ ok: true }>('/api/upozorneni/precteno', jsonInit('POST', { id }));
+export const akceUpozorneniApi = (akce: string) => request<{ zprava: string }>('/api/upozorneni/akce', jsonInit('POST', { akce }));
 export const nastavitUpozorneniApi = (n: Partial<UpozorneniStav['nastaveni']>) => request<UpozorneniStav['nastaveni']>('/api/upozorneni/nastaveni', jsonInit('PATCH', n));
 export const nastavitTelegramApi = (token: string) => request<UpozorneniStav['telegram']>('/api/telegram', jsonInit('POST', { token }));
 export const odpojitTelegramApi = () => request<UpozorneniStav['telegram']>('/api/telegram', { method: 'DELETE' });

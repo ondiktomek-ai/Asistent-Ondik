@@ -11,6 +11,7 @@ import {
   openFakturaSoubor,
   setZustatekApi,
   updateFakturaApi,
+  updatePohybApi,
   updateZakaznikApi,
   upominkaApi,
   uploadFakturaApi,
@@ -24,6 +25,8 @@ import {
   type Zakaznik,
   type ZakaznikUdaje,
 } from '../api';
+import { ikonaKategorie, kategorieOf, odhadKategorie } from '../kasaPrehled';
+import { OverviewView, PlatbyView } from './KasaPrehled';
 
 /** 12 500 Kč · 12 500,50 Kč */
 export const kc = (n: number, mena = 'CZK') =>
@@ -31,7 +34,7 @@ export const kc = (n: number, mena = 'CZK') =>
 const datum = (ymd: string) => (ymd ? new Date(ymd + 'T12:00:00').toLocaleDateString('cs-CZ', { day: 'numeric', month: 'numeric', year: 'numeric' }) : '–');
 const msg = (err: unknown) => (err instanceof Error ? err.message : 'Něco se nepovedlo.');
 
-type View = Ucet | 'faktury' | 'zakaznici';
+type View = Ucet | 'prehled' | 'platby' | 'faktury' | 'zakaznici';
 
 interface KasaPanelProps {
   kasa: KasaState | null;
@@ -41,7 +44,7 @@ interface KasaPanelProps {
   onOpenPostak?: () => void;
 }
 
-/** Kasa: osobní a firemní účet, faktury a zákazníci. */
+/** Kasa: osobní a firemní účet, měsíční přehled, pravidelné platby, faktury a zákazníci. */
 export function KasaPanel({ kasa, serverOnline, reload, onOpenPostak }: KasaPanelProps) {
   const [view, setView] = useState<View>('osobni');
   if (!serverOnline) return <p className="hint">Kasa je vidět, až městečko poběží na tvém počítači (nebo po zadání hesla).</p>;
@@ -52,6 +55,8 @@ export function KasaPanel({ kasa, serverOnline, reload, onOpenPostak }: KasaPane
   const tabs: { id: View; label: string; badge?: number }[] = [
     { id: 'osobni', label: '👤 Osobní' },
     { id: 'firemni', label: '🏢 Firemní' },
+    { id: 'prehled', label: '📊 Přehled' },
+    { id: 'platby', label: '🔁 Platby', badge: kasa.platby.filter((p) => p.dni <= 1).length || undefined },
     { id: 'faktury', label: '🧾 Faktury', badge: h.poSplatnosti + h.brzy + k.poSplatnosti + k.brzy + kasa.keKontrole.length || undefined },
     { id: 'zakaznici', label: '👥 Kontakty' },
   ];
@@ -67,6 +72,10 @@ export function KasaPanel({ kasa, serverOnline, reload, onOpenPostak }: KasaPane
       </div>
       {view === 'osobni' || view === 'firemni' ? (
         <AccountView key={view} ucet={view} kasa={kasa} reload={reload} />
+      ) : view === 'prehled' ? (
+        <OverviewView kasa={kasa} />
+      ) : view === 'platby' ? (
+        <PlatbyView kasa={kasa} reload={reload} />
       ) : view === 'faktury' ? (
         <InvoicesView kasa={kasa} reload={reload} onOpenPostak={onOpenPostak} />
       ) : (
@@ -84,6 +93,9 @@ function AccountView({ ucet, kasa, reload }: { ucet: Ucet; kasa: KasaState; relo
   const [castka, setCastka] = useState('');
   const [popis, setPopis] = useState('');
   const [den, setDen] = useState(kasa.dnes);
+  /** '' = Kasa odhadne z popisu, '+' = vlastní kategorie */
+  const [kat, setKat] = useState('');
+  const [vlastni, setVlastni] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [fixing, setFixing] = useState(false);
@@ -107,12 +119,17 @@ function AccountView({ ucet, kasa, reload }: { ucet: Ucet; kasa: KasaState; relo
     }
   };
 
+  const odhad = odhadKategorie(popis, typ);
+  const katList = kasa.kategorie[typ];
   const add = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (await run(() => addPohybApi({ ucet, typ, castka, popis, datum: den }))) {
+    const kategorie = kat === '+' ? vlastni.trim() : kat || odhad;
+    if (await run(() => addPohybApi({ ucet, typ, castka, popis, datum: den, kategorie }))) {
       setCastka('');
       setPopis('');
       setDen(kasa.dnes);
+      setKat('');
+      setVlastni('');
     }
   };
   const fix = async (e: React.FormEvent) => {
@@ -150,10 +167,10 @@ function AccountView({ ucet, kasa, reload }: { ucet: Ucet; kasa: KasaState; relo
 
       <form className="kasa-form" onSubmit={add}>
         <div className="kasa-seg" role="radiogroup" aria-label="Příjem nebo výdaj">
-          <button type="button" role="radio" aria-checked={typ === 'vydaj'} className={typ === 'vydaj' ? 'on minus' : ''} onClick={() => setTyp('vydaj')}>
+          <button type="button" role="radio" aria-checked={typ === 'vydaj'} className={typ === 'vydaj' ? 'on minus' : ''} onClick={() => (setTyp('vydaj'), setKat(''))}>
             − Výdaj
           </button>
-          <button type="button" role="radio" aria-checked={typ === 'prijem'} className={typ === 'prijem' ? 'on plus' : ''} onClick={() => setTyp('prijem')}>
+          <button type="button" role="radio" aria-checked={typ === 'prijem'} className={typ === 'prijem' ? 'on plus' : ''} onClick={() => (setTyp('prijem'), setKat(''))}>
             + Příjem
           </button>
         </div>
@@ -162,7 +179,21 @@ function AccountView({ ucet, kasa, reload }: { ucet: Ucet; kasa: KasaState; relo
           <input type="date" value={den} onChange={(e) => setDen(e.target.value)} aria-label="Datum" />
         </div>
         <input value={popis} onChange={(e) => setPopis(e.target.value)} placeholder={typ === 'vydaj' ? 'Za co? (benzín, nákup, nájem…)' : 'Odkud? (výplata, prodej…)'} maxLength={120} />
-        <button type="submit" className={typ === 'vydaj' ? 'minus' : 'plus'} disabled={busy || !castka.trim()}>
+        <div className="kasa-row">
+          <select value={kat} onChange={(e) => setKat(e.target.value)} aria-label="Kategorie">
+            <option value="">
+              🔮 Podle popisu: {ikonaKategorie(odhad)} {odhad}
+            </option>
+            {katList.map((k) => (
+              <option key={k} value={k}>
+                {ikonaKategorie(k)} {k}
+              </option>
+            ))}
+            <option value="+">＋ Vlastní kategorie…</option>
+          </select>
+          {kat === '+' && <input value={vlastni} onChange={(e) => setVlastni(e.target.value)} placeholder="Název (např. Pes, Děti)" maxLength={30} aria-label="Vlastní kategorie" autoFocus />}
+        </div>
+        <button type="submit" className={typ === 'vydaj' ? 'minus' : 'plus'} disabled={busy || !castka.trim() || (kat === '+' && !vlastni.trim())}>
           {typ === 'vydaj' ? 'Zapsat výdaj' : 'Zapsat příjem'}
         </button>
         {error && <p className="error">{error}</p>}
@@ -178,8 +209,25 @@ function AccountView({ ucet, kasa, reload }: { ucet: Ucet; kasa: KasaState; relo
               <li key={p.id} className={p.uprava ? 'muted' : ''}>
                 <span className="kasa-date">{datum(p.datum)}</span>
                 <span className="kasa-desc">
-                  {p.fakturaId ? '🧾 ' : p.uprava ? '⚖️ ' : ''}
-                  {p.popis}
+                  <span className="kasa-desc-text">
+                    {p.fakturaId ? '🧾 ' : p.platbaId ? '🔁 ' : p.uprava ? '⚖️ ' : ''}
+                    {p.popis}
+                  </span>
+                  {!p.uprava && (
+                    <select
+                      className="kasa-kat"
+                      value={kategorieOf(p)}
+                      onChange={(e) => void run(() => updatePohybApi(p.id, { kategorie: e.target.value }))}
+                      aria-label={`Kategorie: ${kategorieOf(p)}`}
+                      title="Změnit kategorii"
+                    >
+                      {[...new Set([...kasa.kategorie[p.typ], kategorieOf(p)])].map((k) => (
+                        <option key={k} value={k}>
+                          {ikonaKategorie(k)} {k}
+                        </option>
+                      ))}
+                    </select>
+                  )}
                 </span>
                 <b className={p.typ === 'prijem' ? 'plus' : 'minus'}>
                   {p.typ === 'prijem' ? '+' : '−'}
