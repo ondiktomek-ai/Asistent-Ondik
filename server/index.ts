@@ -44,6 +44,7 @@ import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pris
 import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
 import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
 import { getTrh } from './trh.ts';
+import { hledat, zdrojeZ } from './hledani.ts';
 import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
 import { agenda } from './calendar.ts';
 import { deletePoster, getPoster, listPosters } from './lexa.ts';
@@ -526,6 +527,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     } catch (err) {
       console.error('[jarvis]', err);
       return json(res, 500, { error: errorMessage(err) });
+    }
+  }
+
+  // --- Hledání napříč městečkem (🔍 / Ctrl+K) ---
+  if (url.pathname === '/api/hledat' && req.method === 'GET') {
+    try {
+      return json(res, 200, await hledat(url.searchParams.get('q') ?? '', zdrojeZ(url.searchParams.get('zdroje'))));
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
     }
   }
 

@@ -113,7 +113,7 @@ export function InfoPanel(p: InfoPanelProps) {
             p.onCommand?.(t);
           }}
         >
-          <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="💬 Zadej úkol týmu…  ( / )" aria-label="Úkol pro Ondika a tým" />
+          <input value={cmd} onChange={(e) => setCmd(e.target.value)} placeholder="💬 Zadej úkol týmu…" aria-label="Úkol pro Ondika a tým" />
         </form>
       )}
 
