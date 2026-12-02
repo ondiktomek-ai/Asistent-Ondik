@@ -73,6 +73,30 @@ npm run dev:server   # API server s automatickým restartem (port 8787)
 npm run dev          # kancelář s hot-reloadem na http://localhost:5173
 ```
 
+### Testy
+
+```bash
+npm test             # automatické testy (asi 10 s), bez internetu a bez útraty
+```
+
+Testy jsou ve složce `tests/` a používají vestavěný `node:test` (žádná knihovna navíc). Každý soubor
+běží s vlastní dočasnou složkou dat (`DATA_DIR`) – skutečná `data/` se nikdy nečtou ani nemění.
+Claude API, Gmail, Telegram ani nic jiného na internetu se nevolá: síť je podvržená (`globalThis.fetch`,
+DNS), schránka Gmail nahrazená falešnou a hodiny falešné (`mock.timers`).
+
+Co hlídají:
+- **Kasa** – zůstatky a součty za měsíc, srovnání zůstatku, zaplacená faktura vydaná/přijatá → příjem/výdaj
+  na správném účtu (a zpět na „čeká“ ho odebere), hlídání splatnosti (po splatnosti / dnes / brzy),
+  párování kontaktů podle IČO a názvu bez diakritiky, duplicitní faktury, faktury ke kontrole.
+- **Pošťák** – odpověď (Re:, In-Reply-To, citace) a upomínka s fakturou v příloze, přečtené zpět
+  přes mailparser i s češtinou; poznání faktur v poště; třídění bez AI (kategorie Gmailu, ruční pravidla).
+- **Upozornění** – první běh bez záplavy, každá věc jednou, opakované připomínky faktur po splatnosti,
+  tiché hodiny a ranní shrnutí (Telegram podvržený).
+- **Přístup** – kdo smí ze sítě (domácí síť, Tailscale, ne internet) a blokace po 8 špatných heslech.
+- **Obnova po výpadku** – opakování za 1, 5 a 15 min, restart služby až po 3 opakováních, bez internetu nic.
+
+Kontrola typů: `npx tsc -p . --noEmit` (zahrnuje i testy).
+
 ## Život v městečku
 
 Roboti nejsou zavření v kancelářích: pracují v boxech, ale občas si dojdou **nakoupit do stánků**

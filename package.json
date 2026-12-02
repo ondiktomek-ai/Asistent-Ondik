@@ -9,7 +9,8 @@
     "build": "tsc -p . && vite build",
     "start": "npm run build && tsx server/index.ts",
     "serve": "tsx server/index.ts",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "test": "node --import tsx --experimental-test-module-mocks --disable-warning=ExperimentalWarning --test \"tests/*.test.ts\""
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.10.0",
