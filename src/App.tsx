@@ -442,6 +442,13 @@ export default function App() {
       .then((r) => setLastResearch(r.posters[0] ? { id: r.posters[0].id, title: r.posters[0].title } : null))
       .catch(() => {});
   }, [serverOnline, researchRefresh]);
+  // Lexa nebo Ondik mohli v chatu plakátek smazat – po jejich odpovědi seznam obnovíme
+  const posterAgentBusy = busy.has('lexa') || busy.has('ondik');
+  const wasPosterAgentBusy = useRef(false);
+  useEffect(() => {
+    if (wasPosterAgentBusy.current && !posterAgentBusy) setResearchRefresh((n) => n + 1);
+    wasPosterAgentBusy.current = posterAgentBusy;
+  }, [posterAgentBusy]);
   const openResearch = useCallback((id: string) => {
     void fetchResearchPoster(id)
       .then((p) => {
@@ -716,6 +723,7 @@ export default function App() {
           onGoogleLogin={googleLogin}
           onOpenResearch={openResearch}
           researchRefresh={researchRefresh}
+          onResearchDeleted={() => setResearchRefresh((n) => n + 1)}
           command={selectedId === 'ondik' ? command : null}
           onCommandSent={() => setCommand(null)}
           kasa={kasa}

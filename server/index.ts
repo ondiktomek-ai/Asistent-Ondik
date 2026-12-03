@@ -493,8 +493,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   const lp = url.pathname.match(/^\/api\/lexa\/posters\/([a-z0-9-]+)$/);
   if (lp) {
     if (req.method === 'DELETE') {
-      await deletePoster(lp[1]);
-      return json(res, 200, { ok: true });
+      return (await deletePoster(lp[1])) ? json(res, 200, { ok: true }) : json(res, 404, { error: 'Plakátek nenalezen.' });
     }
     const p = await getPoster(lp[1]);
     return p ? json(res, 200, p) : json(res, 404, { error: 'Plakátek nenalezen.' });

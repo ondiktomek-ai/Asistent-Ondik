@@ -62,6 +62,8 @@ interface AgentPanelProps {
   onOpenResearch: (id: string) => void;
   /** Mění se po vytvoření nového plakátku. */
   researchRefresh: number;
+  /** Uživatel smazal plakátek v Lexině knihovně. */
+  onResearchDeleted?: () => void;
   /** Úkol zadaný z informačního panelu – Ondikův chat ho hned odešle. */
   command?: { id: number; text: string } | null;
   onCommandSent?: () => void;
@@ -91,6 +93,7 @@ export function AgentPanel({
   onGoogleLogin,
   onOpenResearch,
   researchRefresh,
+  onResearchDeleted,
   command,
   onCommandSent,
   kasa,
@@ -270,7 +273,7 @@ export function AgentPanel({
                 ) : agent.id === 'archivar' ? (
                   <ArchivarPanel serverOnline={serverOnline} />
                 ) : agent.id === 'lexa' ? (
-                  <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />
+                  <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} onDeleted={onResearchDeleted} />
                 ) : agent.id === 'bit' ? (
                   <>
                     <DilnaPanel serverOnline={serverOnline} />

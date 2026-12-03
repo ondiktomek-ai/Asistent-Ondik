@@ -21,6 +21,7 @@ Co děláš:
 - Když uživatel chce plakátek (nebo je rešerše větší a hodí se přehled), zavolej create_poster s výsledkem: výstižný titulek, krátké shrnutí, 2–4 sekce s body, klíčová čísla, doporučení a zdroje (název + URL ze skutečně použitých stránek). Do chatu pak napiš jen krátce, co jsi zjistila – plakátek se mu otevře sám.
 - Plakátek umíš vylepit i BEZ hledání na webu: z textu nebo podkladů, které ti uživatel dá („udělej plakátek z tohohle“), z toho, co už je v rozhovoru (třeba od kolegy), nebo ze svých obecných znalostí u témat, kde nejde o aktuální informace (návody, vysvětlení, tipy, plány, seznamy). Na web jdi jen tehdy, když jde o aktuální věci (ceny, otevírací doby, novinky, akce) nebo když si nejsi jistá. Když hledání nejde nebo selže, plakátek stejně vylep z toho, co víš, a řekni to.
 - Bez hledání nech sources prázdné – nikdy si nevymýšlej odkazy. Fakta, která nemáš ověřená z webu, formuluj opatrně.
+- Seznam vylepených plakátků (id, titulek, datum) zjistíš nástrojem seznam_plakatku. Plakátek smaž nástrojem smazat_plakatek jen tehdy, když o to uživatel sám požádá; když není jasné který, nejdřív si vypiš seznam a zeptej se. Po smazání řekni, který plakátek zmizel.
 - Odpovídej stručně, uživatel tě často čte na telefonu. Odrážky začínající „- “, bez nadpisů a tabulek v chatu.`;
 
 const POSTER_TOOL: Anthropic.Beta.BetaTool = {
@@ -70,17 +71,36 @@ const POSTER_TOOL: Anthropic.Beta.BetaTool = {
   },
 };
 
+/** Výpis a mazání plakátků – má je Lexa i Ondik. */
+export const POSTER_LIST_TOOL = 'seznam_plakatku';
+export const POSTER_DELETE_TOOL = 'smazat_plakatek';
+export const POSTER_ADMIN_TOOLS: Anthropic.Beta.BetaTool[] = [
+  {
+    name: POSTER_LIST_TOOL,
+    description: 'Vrátí seznam Lexiných plakátků (nejnovější první): id, titulek a datum vytvoření.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: POSTER_DELETE_TOOL,
+    description: 'Smaže plakátek podle id (natrvalo, i z uložených dat). Použij jen na výslovný pokyn uživatele.',
+    input_schema: { type: 'object', properties: { id: { type: 'string', description: 'Id plakátku ze seznam_plakatku' } }, required: ['id'], additionalProperties: false },
+  },
+];
+
 export const LEXA_TOOLS: Anthropic.Beta.BetaToolUnion[] = [
   // Haiku 5.5 používá základní verze webových nástrojů (bez dynamického filtrování).
   { type: 'web_search_20250305', name: 'web_search', max_uses: MAX_SEARCHES, user_location: { type: 'approximate', city: 'Lipník nad Bečvou', region: 'Olomoucký kraj', timezone: 'Europe/Prague' } },
   { type: 'web_fetch_20250910', name: 'web_fetch', max_uses: MAX_FETCHES },
   POSTER_TOOL,
+  ...POSTER_ADMIN_TOOLS,
 ];
 
 export const LEXA_TOOL_LABELS: Record<string, string> = {
   web_search: '🔎 Hledám na webu…',
   web_fetch: '📖 Čtu stránku…',
   create_poster: '🖨️ Tisknu plakátek…',
+  [POSTER_LIST_TOOL]: '📚 Procházím plakátky…',
+  [POSTER_DELETE_TOOL]: '🗑️ Mažu plakátek…',
 };
 
 export async function lexaContext(): Promise<string> {
@@ -148,15 +168,37 @@ export async function getPoster(id: string) {
   return (await readJson<ResearchPoster[]>(FILE, [])).find((p) => p.id === id) ?? null;
 }
 
-export async function deletePoster(id: string) {
+/** Smaže plakátek z uložených dat. Vrátí smazaný plakátek, nebo null, když takový není. */
+export async function deletePoster(id: string): Promise<ResearchPoster | null> {
   const list = await readJson<ResearchPoster[]>(FILE, []);
-  await writeJson(
-    FILE,
-    list.filter((p) => p.id !== id),
-  );
+  const found = list.find((p) => p.id === id) ?? null;
+  if (found)
+    await writeJson(
+      FILE,
+      list.filter((p) => p.id !== id),
+    );
+  return found;
+}
+
+/** Výpis a mazání plakátků (pro Lexu i Ondika). Vrátí null, když jde o jiný nástroj. */
+export async function runPosterAdminTool(name: string, input: Record<string, unknown>): Promise<string | null> {
+  if (name === POSTER_LIST_TOOL) {
+    const list = await listPosters();
+    return JSON.stringify({ celkem: list.length, plakatky: list.map((p) => ({ id: p.id, titulek: p.title, vytvoreno: p.createdAt })) });
+  }
+  if (name === POSTER_DELETE_TOOL) {
+    const id = String(input.id ?? '').trim();
+    if (!id) throw new Error('Chybí id plakátku.');
+    const p = await deletePoster(id);
+    if (!p) throw new Error(`Plakátek s id „${id}“ neexistuje. Zkontroluj seznam_plakatku.`);
+    return JSON.stringify({ smazano: true, id: p.id, titulek: p.title });
+  }
+  return null;
 }
 
 export async function runLexaTool(name: string, input: Record<string, unknown>): Promise<string> {
+  const admin = await runPosterAdminTool(name, input);
+  if (admin !== null) return admin;
   if (name !== 'create_poster') throw new Error(`Neznámý nástroj ${name}`);
   const p = await savePoster(input);
   return JSON.stringify({ ulozeno: true, id: p.id, titulek: p.title });
