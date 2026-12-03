@@ -111,8 +111,6 @@ interface KasaData {
   ja?: MojeFirma | null;
 }
 
-const EMPTY: KasaData = { pohyby: [], zakaznici: [], faktury: [], keKontrole: [] };
-
 export const smerOf = (f: Pick<Faktura, 'smer'>): Smer => f.smer ?? 'vydana';
 
 // zápisy jeden po druhém (dva požadavky najednou by si jinak přepsaly data)
@@ -129,7 +127,8 @@ function locked<T>(fn: (d: KasaData) => Promise<T> | T): Promise<T> {
 }
 
 async function load(): Promise<KasaData> {
-  const d = await readJson<Partial<KasaData>>(FILE, EMPTY);
+  // výchozí hodnota musí být pokaždé nová – sdílená prázdná pole by se jinak plnila a „přežila“ smazání/poškození souboru
+  const d = await readJson<Partial<KasaData>>(FILE, {});
   return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [], keKontrole: d.keKontrole ?? [], ja: d.ja ?? null };
 }
 
