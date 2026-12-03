@@ -82,6 +82,21 @@ export function recordUsage(agentId: string, model: string, usage: AnyUsage | nu
     .catch((err) => console.warn('Útrata se nezapsala:', err instanceof Error ? err.message : err));
 }
 
+/** Útrata, kterou známe jen v dolarech (např. Claude Code v Bitově dílně – ten si tokeny počítá sám). */
+export function recordExtraUsd(agentId: string, usd: number): void {
+  if (!(usd > 0)) return;
+  queue = queue
+    .then(async () => {
+      const f = await readJson<UsageFile>(FILE, { days: {} });
+      const d = (f.days[day()] ??= {});
+      const b = (d[agentId] ??= { usd: 0, calls: 0, inTok: 0, outTok: 0, searches: 0 });
+      b.usd += usd;
+      b.calls += 1;
+      await writeJson(FILE, f);
+    })
+    .catch((err) => console.warn('Útrata se nezapsala:', err instanceof Error ? err.message : err));
+}
+
 export interface SpendSummary {
   today: { usd: number; czk: number; calls: number };
   month: { usd: number; czk: number; calls: number };

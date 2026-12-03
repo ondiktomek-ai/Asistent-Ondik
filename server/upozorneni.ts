@@ -222,6 +222,13 @@ async function zkontrolovat(s: Store) {
   s.zaklad = true;
 }
 
+/** Okamžité upozornění zvenku (např. Bitova dílna dokončila úkol). Každý klíč jen jednou. */
+export async function oznamitHned(key: string, u: Omit<Upozorneni, 'id' | 'at' | 'precteno' | 'telefon'>) {
+  const s = await load();
+  await oznamit(s, key, u);
+  await save();
+}
+
 let running = false;
 export async function tick() {
   if (running) return;

@@ -9,7 +9,7 @@ import { recordUsage } from './usage.ts';
 import { KLIK_MODEL, KLIK_SYSTEM, KLIK_TOOL_LABELS, OPEN_LINK, OPEN_LINK_TOOL, klikContext, runOpenLink, tilesText } from './klik.ts';
 import { randomUUID } from 'node:crypto';
 import { ASK_COLLEAGUE, TEAM_TOOL_LABELS, finishTask, runMemoryTool, startTask, teamContext, teamRules, teamTools } from './team.ts';
-import { BIT_MODEL, BIT_SYSTEM, BIT_TOOLS, BIT_TOOL_LABELS, bitContext, runBitTool } from './bit-chat.ts';
+import { BIT_MODEL, BIT_SYSTEM, BIT_TOOLS, BIT_TOOL_LABELS, JEN_OD_UZIVATELE, bitContext, runBitTool } from './bit-chat.ts';
 import { CHRONOS_MODEL, CHRONOS_SYSTEM, CHRONOS_TOOLS, TOOL_LABELS, chronosContext, runChronosTool } from './chronos-chat.ts';
 import { KASA_MODEL, KASA_SYSTEM, KASA_TOOLS, KASA_TOOL_LABELS, kasaContext, runKasaTool } from './kasa.ts';
 import { ARCHIVAR_MODEL, ARCHIVAR_SYSTEM, ARCHIVAR_TOOLS, ARCHIVAR_TOOL_LABELS, archivarContext, nazevDokumentu, runArchivarTool } from './archivar.ts';
@@ -271,7 +271,9 @@ const agentName = (id: string) => CHAT_AGENTS[id]?.name ?? id;
 async function runAgent(agentId: string, messages: Anthropic.Beta.BetaMessageParam[], o: RunOptions): Promise<{ reply: string; attachments: ChatAttachment[] }> {
   const cfg = CHAT_AGENTS[agentId];
   const canAsk = o.depth === 0;
-  const tools = [...(cfg.tools ?? []), ...teamTools(agentId, canAsk)];
+  // nástroje „jen od uživatele“ (Bitova dílna) nedostane agent, kterému úkol zadal kolega –
+  // jinak by třeba podvržený e-mail přes Ondika mohl nechat přeprogramovat městečko
+  const tools = [...(cfg.tools ?? []).filter((t) => canAsk || !('name' in t && JEN_OD_UZIVATELE.has(t.name))), ...teamTools(agentId, canAsk)];
   const system = cfg.system + teamRules(agentId, canAsk);
   const labels = { ...TEAM_TOOL_LABELS, ...cfg.toolLabels };
 
@@ -358,6 +360,7 @@ async function runAgent(agentId: string, messages: Anthropic.Beta.BetaMessagePar
             return { type: 'tool_result', tool_use_id: u.id, content: JSON.stringify({ otevreno: true, ...link }) };
           }
           if (!cfg.runTool) throw new Error(`Nástroj ${u.name} tu není.`);
+          if (!canAsk && JEN_OD_UZIVATELE.has(u.name)) throw new Error('Tohle může zadat jen uživatel sám, ne kolega.');
           const out = await cfg.runTool(u.name, input);
           if (u.name === 'create_poster') {
             const r = JSON.parse(out) as { id: string; titulek: string };

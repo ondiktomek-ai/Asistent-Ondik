@@ -10,6 +10,7 @@ const named = <K extends string>(load: () => Promise<Record<K, React.ComponentTy
 const ReporterPanel = named(() => import('./ReporterPanel'), 'ReporterPanel');
 const CalendarPanel = named(() => import('./CalendarPanel'), 'CalendarPanel');
 const MaintenancePanel = named(() => import('./MaintenancePanel'), 'MaintenancePanel');
+const DilnaPanel = named(() => import('./DilnaPanel'), 'DilnaPanel');
 const ResearchList = named(() => import('./ResearchList'), 'ResearchList');
 const TeamPanel = named(() => import('./TeamPanel'), 'TeamPanel');
 const KlikPanel = named(() => import('./KlikPanel'), 'KlikPanel');
@@ -24,7 +25,7 @@ const SIDE_TABS: Record<string, { id: string; label: string }> = {
   klik: { id: 'spoustec', label: '▶️ Spouštěč' },
   echo: { id: 'zpravy', label: '📰 Zprávy a počasí' },
   chronos: { id: 'kalendar', label: '📅 Kalendář' },
-  bit: { id: 'udrzba', label: '🔧 Údržba' },
+  bit: { id: 'udrzba', label: '🛠️ Dílna a údržba' },
   lexa: { id: 'plakatky', label: '📚 Plakátky' },
   kasa: { id: 'kasa', label: '💰 Kasa' },
   postak: { id: 'posta', label: '✉️ Pošta' },
@@ -271,7 +272,10 @@ export function AgentPanel({
                 ) : agent.id === 'lexa' ? (
                   <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />
                 ) : agent.id === 'bit' ? (
-                  <MaintenancePanel serverOnline={serverOnline} onGoogleLogin={onGoogleLogin} />
+                  <>
+                    <DilnaPanel serverOnline={serverOnline} />
+                    <MaintenancePanel serverOnline={serverOnline} onGoogleLogin={onGoogleLogin} />
+                  </>
                 ) : (
                   <CalendarPanel serverOnline={serverOnline} notice={calendarNotice} onStatusChange={onStatusChange} />
                 )}

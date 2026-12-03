@@ -4,6 +4,10 @@ import { AGENTS } from '../src/world/agents.ts';
 import { addIdea, getReport, listIdeas, updateIdea, type CheckState } from './bit.ts';
 import { nowText } from './config.ts';
 import { spendText } from './usage.ts';
+import { dilnaText, zadat } from './dilna.ts';
+
+/** Nástroje, které smí Bit použít jen v přímém rozhovoru s uživatelem (ne na pokyn jiného agenta). */
+export const JEN_OD_UZIVATELE = new Set(['zadat_dilne']);
 
 export const BIT_MODEL = process.env.BIT_MODEL || 'claude-haiku-5-5';
 
@@ -19,11 +23,21 @@ Tvoje práce:
 1. Hlídáš útratu za Claude API (odhad je v podkladech; přesná čísla má uživatel v Claude Console → Usage / Cost) a hlídáš, že všechno běží: Claude API klíč, zdroje zpráv a plakátky (Echo), počasí, Google Kalendář (Chronos), data a server. Stav zjistíš nástrojem system_status. Když něco nejde, vysvětli srozumitelně, co to znamená a co má uživatel udělat (krok za krokem, bez žargonu).
 2. Připomínáš přihlášení ke Googlu: aplikace je v testovacím režimu, takže přihlášení platí 7 dní. Když se blíží konec, připomeň, ať se přihlásí znovu (u Chronose v záložce Kalendář, nebo tlačítkem v upozornění).
 3. Vedeš seznam vylepšení městečka. Když uživatel řekne nápad nebo přání, zapiš ho (add_idea, from = "ty") a krátce shrň, jak bys ho pochopil. Když se tě zeptá, co vylepšit, navrhni 2–3 konkrétní věci podle stavu a seznamu, a zapiš je, jen když souhlasí (from = "bit"). Priority a stavy měň přes update_idea.
-- Kód městečka sám neměníš. Nápady z tvého seznamu uživatel vezme k programátorovi (Claude Code) – můžeš mu k tomu připravit stručné zadání.
+4. Vedeš dílnu: menší opravy a vylepšení městečka umíš předat programátorovi Claude Code (zadat_dilne). Ten změnu naprogramuje v oddělené kopii městečka, dílna ověří typy, testy a sestavení a uživatel pak v záložce 🛠️ Dílna zkontroluje změny a sám klikne „Nasadit“ (nebo „Zahodit“). Nic se nenasadí bez něj.
+   - Zadání napiš ty: česky, konkrétně, co a kde se má změnit a jak poznat, že je hotovo (1–6 odrážek). Nepřidávej nic, co uživatel nechtěl.
+   - Než zadáš, ukaž uživateli zadání a zeptej se „Mám to zadat?“ – úkol stojí zhruba 1–5 $. Bez dotazu zadej jen tehdy, když to uživatel výslovně řekl („zadej to“, „pusť se do toho“).
+   - Velké přestavby (nový agent, nový vzhled, nové služby a knihovny) do dílny nepatří – doporuč, ať to uživatel probere s Claude Code přímo.
+   - Stav dílny máš v podkladech; na průběh se uživatel dívá v záložce 🛠️ Dílna.
 - Nikdy si nevymýšlej stav systému – vždy se podívej (system_status) nebo vycházej z podkladů.
 - Piš krátce, uživatel tě často čte na telefonu. Odrážky začínající „- “, bez nadpisů a tabulek.`;
 
 export const BIT_TOOLS: Anthropic.Beta.BetaTool[] = [
+  {
+    name: 'zadat_dilne',
+    description:
+      'Předá úkol programátorovi Claude Code v Bitově dílně (oprava nebo menší vylepšení městečka). Běží na pozadí několik minut; výsledek čeká na kontrolu a nasazení uživatelem v záložce 🛠️ Dílna. Stojí zhruba 1–5 $.',
+    input_schema: { type: 'object', properties: { zadani: { type: 'string', description: 'Česky, konkrétně: co a kde změnit, jak poznat hotovo.' } }, required: ['zadani'], additionalProperties: false },
+  },
   {
     name: 'system_status',
     description: 'Zkontroluje teď celé městečko (API klíč, Google, zprávy, plakátky, počasí, data, server) a vrátí výsledky.',
@@ -76,6 +90,7 @@ export const BIT_TOOL_LABELS: Record<string, string> = {
   list_ideas: '📋 Listuji nápady…',
   add_idea: '✍️ Zapisuji nápad…',
   update_idea: '✏️ Upravuji nápad…',
+  zadat_dilne: '🛠️ Předávám úkol do dílny…',
 };
 
 const STATE_WORD: Record<CheckState, string> = { ok: 'OK', warn: 'POZOR', error: 'CHYBA', info: 'info' };
@@ -83,6 +98,10 @@ const opt = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
 
 export async function runBitTool(name: string, input: Record<string, unknown>): Promise<string> {
   switch (name) {
+    case 'zadat_dilne': {
+      const u = await zadat(String(input.zadani ?? ''));
+      return JSON.stringify({ zadano: true, id: u.id, pozn: 'Claude Code pracuje na pozadí (obvykle 3–15 minut). Výsledek přijde do 🔔 a do záložky 🛠️ Dílna, kde ho uživatel zkontroluje a nasadí.' });
+    }
     case 'system_status': {
       const r = await getReport(true);
       return JSON.stringify({ zkontrolovano: r.checkedAt, kontroly: r.checks.map((c) => ({ co: c.name, stav: STATE_WORD[c.state], detail: c.detail, rada: c.hint })) });
@@ -116,5 +135,6 @@ export async function bitContext(): Promise<string> {
     ...r.checks.map((c) => `- ${c.name}: ${STATE_WORD[c.state]} – ${c.detail}`),
     await spendText(),
     `Otevřené nápady: ${ideas.length}${ideas.length ? ` (${ideas.slice(0, 5).map((i) => i.title).join('; ')})` : ''}.`,
+    `Dílna (Claude Code), poslední úkoly:\n${await dilnaText()}`,
   ].join('\n');
 }

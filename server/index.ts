@@ -40,9 +40,10 @@ import {
 } from './posta.ts';
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
 import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
+import { diff as dilnaDiff, dilnaStav, nasadit as dilnaNasadit, onDilnaZmena, opravit as dilnaOpravit, startDilna, zadat as dilnaZadat, zahodit as dilnaZahodit } from './dilna.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
 import { hledat as hledatDokumenty, nastavitSlozky, preindexovat, soubor as souborDokumentu, startArchivar, stav as archivStav } from './archivar.ts';
-import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, provestAkci, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
+import { nastavit as nastavitUpozorneni, oznamitHned, precist as precistUpozorneni, provestAkci, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
 import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
 import { getTrh } from './trh.ts';
 import { hledat, zdrojeZ } from './hledani.ts';
@@ -676,6 +677,38 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   }
 
   // --- Záloha dat ---
+  // --- Bitova dílna (Claude Code) ---
+  if (url.pathname === '/api/dilna') {
+    try {
+      if (req.method === 'POST') {
+        const body = (await readBody(req)) as { zadani?: unknown };
+        return json(res, 200, await dilnaZadat(String(body.zadani ?? '')));
+      }
+      return json(res, 200, await dilnaStav());
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+  const dilnaM = url.pathname.match(/^\/api\/dilna\/([a-z0-9]+)\/(opravit|nasadit|zahodit|diff)$/);
+  if (dilnaM) {
+    try {
+      const [, id, akce] = dilnaM;
+      if (akce === 'diff') {
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'no-store' });
+        return res.end(await dilnaDiff(id));
+      }
+      if (req.method !== 'POST') return json(res, 405, { error: 'Nepodporovaná metoda.' });
+      if (akce === 'opravit') {
+        const body = (await readBody(req)) as { pokyn?: unknown };
+        return json(res, 200, await dilnaOpravit(id, typeof body.pokyn === 'string' ? body.pokyn : undefined));
+      }
+      if (akce === 'zahodit') return json(res, 200, await dilnaZahodit(id));
+      return json(res, 200, await dilnaNasadit(id));
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+
   if (url.pathname === '/api/zaloha') {
     if (req.method === 'POST') return json(res, 200, await zalohovat());
     return json(res, 200, await zalohaStav());
@@ -914,6 +947,21 @@ server.listen(PORT, HOST, () => {
   startZalohy();
   startUpozorneni();
   startArchivar();
+  void startDilna();
+  // dílna dokončila úkol → upozornění (🔔 i Telegram)
+  onDilnaZmena((u) => {
+    const text =
+      u.stav === 'hotovo'
+        ? `Dílna: hotovo, kontroly prošly – „${u.zadani.slice(0, 60)}“. Zkontroluj a nasaď v Bitově dílně.`
+        : u.stav === 'neproslo'
+          ? `Dílna: „${u.zadani.slice(0, 60)}“ – kontrola neprošla. V Bitově dílně můžeš nechat opravit, nebo zahodit.`
+          : u.stav === 'chyba'
+            ? `Dílna: „${u.zadani.slice(0, 60)}“ se nepovedlo – ${(u.chyba ?? '').slice(0, 120)}`
+            : u.stav === 'nasazeno'
+              ? `Dílna: nasazeno – „${u.zadani.slice(0, 60)}“. Městečko se restartuje s novou verzí.`
+              : null;
+    if (text) void oznamitHned(`dilna:${u.id}:${u.stav}:${u.kola}`, { kat: 'mesto', ikona: '🛠️', agent: 'bit', text }).catch(() => {});
+  });
   console.log(`🏙️  OndiVerse běží na http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${restartSupported() ? ' (spouštěč ho po pádu služeb sám restartuje)' : ''}`);
   if (!apiKeyConfigured()) console.warn('⚠️  Chybí ANTHROPIC_API_KEY – doplň ho do souboru .env (viz .env.example).');
   if (!PASSWORD) console.log('ℹ️  Bez OFFICE_PASSWORD je městečko dostupné jen z tohoto počítače. Pro přístup z telefonu nastav heslo.');

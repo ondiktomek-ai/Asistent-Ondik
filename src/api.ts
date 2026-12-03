@@ -865,3 +865,44 @@ export async function otevritDokument(id: string, nazev: string): Promise<void> 
   }
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+// ---------------------------------------------------------------- 🛠️ Bitova dílna (Claude Code)
+
+export type DilnaUkolStav = 'bezi' | 'kontrola' | 'hotovo' | 'neproslo' | 'chyba' | 'nasazuje' | 'nasazeno' | 'zahozeno';
+
+export interface DilnaUkol {
+  id: string;
+  zadani: string;
+  stav: DilnaUkolStav;
+  vetev: string;
+  vytvoreno: string;
+  dokonceno?: string;
+  shrnuti?: string;
+  log: string[];
+  kontroly: { nazev: string; ok: boolean; vystup: string }[];
+  soubory: string[];
+  diffStat?: string;
+  usd: number;
+  chyba?: string;
+  kola: number;
+  push?: string;
+}
+
+export interface DilnaStav {
+  pripraveno: boolean;
+  proc: string | null;
+  limitUsd: number;
+  restart: boolean;
+  ukoly: DilnaUkol[];
+}
+
+export const fetchDilna = () => request<DilnaStav>('/api/dilna');
+export const dilnaZadat = (zadani: string) => request<DilnaUkol>('/api/dilna', jsonInit('POST', { zadani }));
+export const dilnaOpravit = (id: string, pokyn?: string) => request<DilnaUkol>(`/api/dilna/${id}/opravit`, jsonInit('POST', { pokyn }));
+export const dilnaNasadit = (id: string) => request<{ ukol: DilnaUkol; restart: boolean }>(`/api/dilna/${id}/nasadit`, { method: 'POST' });
+export const dilnaZahodit = (id: string) => request<DilnaUkol>(`/api/dilna/${id}/zahodit`, { method: 'POST' });
+export async function dilnaDiff(id: string): Promise<string> {
+  const res = await fetch(`/api/dilna/${id}/diff`, { headers: headers() });
+  if (!res.ok) throw new ApiError(res.status, 'Změny se nepodařilo načíst.');
+  return res.text();
+}
