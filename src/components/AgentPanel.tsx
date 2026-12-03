@@ -15,7 +15,7 @@ const TeamPanel = named(() => import('./TeamPanel'), 'TeamPanel');
 const KlikPanel = named(() => import('./KlikPanel'), 'KlikPanel');
 const KasaPanel = named(() => import('./KasaPanel'), 'KasaPanel');
 const PostakPanel = named(() => import('./PostakPanel'), 'PostakPanel');
-import type { ChatAttachment, KasaState } from '../api';
+import type { ChatAttachment, KasaState, Zprava } from '../api';
 
 /** Agenti s druhou záložkou vedle chatu. */
 const SIDE_TABS: Record<string, { id: string; label: string }> = {
@@ -69,6 +69,8 @@ interface AgentPanelProps {
   postaNotice: { ok: boolean; text: string } | null;
   onSelectAgent: (id: string) => void;
   onPostaChange: () => void;
+  /** skok z hledání: přepni záložku (a u Pošťáka otevři e-mail) */
+  skok?: { tab?: string; zprava?: Zprava; n: number } | null;
 }
 
 export function AgentPanel({
@@ -93,6 +95,7 @@ export function AgentPanel({
   postaNotice,
   onSelectAgent,
   onPostaChange,
+  skok,
 }: AgentPanelProps) {
   const openAttachment = (a: ChatAttachment) => {
     if (a.kind === 'lexa-poster') onOpenResearch(a.id);
@@ -111,6 +114,13 @@ export function AgentPanel({
   if (command && command.id !== seenCommand) {
     setSeenCommand(command.id);
     if (tab !== 'chat') setTab('chat');
+  }
+  // skok z hledání (🔍): ukaž požadovanou záložku
+  const [seenSkok, setSeenSkok] = useState<number | null>(null);
+  if (skok && skok.n !== seenSkok) {
+    setSeenSkok(skok.n);
+    const want = skok.tab === 'chat' || (agent && SIDE_TABS[agent.id]?.id === skok.tab) ? skok.tab : null;
+    if (want && tab !== want) setTab(want);
   }
   const sideTab = agent ? SIDE_TABS[agent.id] : undefined;
   const googleOk = !!status?.google?.connected;
@@ -252,6 +262,7 @@ export function AgentPanel({
                     }}
                     onOpenChronos={() => onSelectAgent('chronos')}
                     onChange={onPostaChange}
+                    otevrit={skok?.zprava ? { zprava: skok.zprava, n: skok.n } : null}
                   />
                 ) : agent.id === 'lexa' ? (
                   <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />

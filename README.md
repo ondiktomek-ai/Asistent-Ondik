@@ -159,7 +159,7 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
 ## Vzhled a ovládání
 
 - **Horní lišta** v jednom řádku: vlevo logo, uprostřed **dok agentů** (ikonky v barvě agenta;
-  pulzuje = pracuje, odznak = něco čeká – 🔴 pošta k vyřízení, faktura po splatnosti…), vpravo 🔔,
+  pulzuje = pracuje, odznak = něco čeká – 🔴 pošta k vyřízení, faktura po splatnosti…), vpravo 🔍, 🔔,
   Jarvis a **⋯** (porada, burza, celá obrazovka, den/noc).
 - **3D štítky** nad boxy jsou jen ikonky – jméno se vysune při najetí myší nebo výběru.
 - **Přehled vpravo** = karty bez nadpisů (malý štítek v rohu): Kasa, 📈 Burza, 📅 Dnes, stav a útrata
@@ -167,6 +167,28 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
 - **Telefon:** jedna lišta, dok agentů dole u palce, přehled tlačítkem 📊, plakátek sám nevyskakuje.
 - **Rychlost:** Jarvis, plakátky a panely agentů se načtou až při otevření; server posílá soubory
   zkomprimované (Brotli/gzip) – hlavní soubor místo ~1,3 MB jen ~300 kB.
+
+## 🔍 Hledání napříč městečkem
+
+- Otevře se **Ctrl+K** (na Macu ⌘K, funguje i z rozepsaného pole), klávesou **/** (když zrovna
+  nepíšeš jinde) nebo ikonou **🔍** v horní liště. Na telefonu přes celou obrazovku.
+- Jeden dotaz prohledá najednou: ✉️ **e-maily** (Gmail, Centrum, škola – přes Pošťáka),
+  💰 **Kasu** (faktury vydané i přijaté – číslo, VS, popis, protistrana; kontakty – jméno, IČO, DIČ,
+  e-mail, telefon; pohyby na účtech), 📅 **kalendář** (Chronos, rok zpět i dopředu),
+  💬 **chaty všech agentů**, 🧠 **společnou paměť**, 📚 **Lexiny plakátky** a 💡 **Bitovy nápady**.
+- Diakritiku ani velká písmena psát nemusíš – „ucet“ najde „Účet“. Víc slov = musí tam být všechna.
+- Výsledky jsou po skupinách s krátkým úryvkem (nalezené slovo zvýrazněné). **↑ ↓** vybírá,
+  **Enter** otevře, **Esc** zavře. Kliknutí otevře správného agenta na správné záložce; e-mail se
+  rovnou otevře u Pošťáka, plakátek u Lexy. U Kasy se otevře Kasa (konkrétní fakturu / kontakt
+  zatím najdi v ní – částku a splatnost vidíš už ve výsledku).
+- Nic nezdržuje: Kasa, chaty, paměť, plakátky a nápady se hledají hned; pošta a kalendář (ptají se
+  venku) až od 3 písmen, zvlášť a s časovým limitem (pošta 9 s, kalendář 6 s). Když něco není
+  propojené nebo neodpoví, ukáže se to jako štítek a ostatní výsledky jsou vidět stejně.
+- **Poslední řádek** pošle napsaný text jako 💬 *úkol týmu* (Ondikovi) – proto „/“, které dřív
+  skákalo do pole „Zadej úkol týmu“, teď otevírá hledání: napíšeš, a buď najdeš, nebo zadáš úkol.
+- Server: `GET /api/hledat?q=…&zdroje=…` (`server/hledani.ts`, za heslem jako ostatní API);
+  `zdroje` = `mistni` (vše kromě pošty a kalendáře), nebo čárkou `posta`, `kalendar`, `kasa`,
+  `chaty`, `pamet`, `plakaty`, `napady`. Bez parametru prohledá vše.
 
 ## Burza – zlato, Amundi S&P 500, NVIDIA
 
@@ -414,6 +436,7 @@ server/
   index.ts       ← HTTP server: servíruje kancelář + API (/api/status, /api/chat/:agent)
   ondik.ts       ← Ondikův mozek: systémový prompt, volání Claude API (streamování)
   store.ts       ← ukládání konverzací do data/
+  hledani.ts     ← hledání napříč městečkem (/api/hledat)
 src/
   world/agents.ts          ← definice agentů (jména, role, nástroje, hlášky)
   world/layout.ts          ← pořadí boxů v kruhu (null = volný box), rozměry
@@ -426,6 +449,7 @@ src/
   world3d/TownLife.tsx     ← život v městečku: činnosti, cesty, návštěvy, porada
   world3d/Stall.tsx        ← stánky na náměstí
   components/Chat.tsx      ← chat s agentem
+  components/Hledani.tsx   ← paleta hledání (Ctrl+K, /, 🔍)
   api.ts                   ← klient serveru
 ```
 

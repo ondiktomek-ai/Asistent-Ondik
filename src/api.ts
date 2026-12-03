@@ -749,3 +749,39 @@ export async function openFakturaSoubor(id: string): Promise<void> {
   else window.open(url, '_blank');
   setTimeout(() => URL.revokeObjectURL(url), 60_000);
 }
+
+// ---------------------------------------------------------------- hledání napříč městečkem (🔍 / Ctrl+K)
+
+export type HledaniZdroj = 'posta' | 'kasa' | 'kalendar' | 'chaty' | 'pamet' | 'plakaty' | 'napady';
+
+export interface HledaniCil {
+  agent: string;
+  tab?: string;
+  druh?: 'email' | 'plakat' | 'faktura' | 'kontakt' | 'pohyb' | 'udalost' | 'zprava' | 'pamet' | 'napad';
+  id?: string;
+  zprava?: Zprava;
+  odkaz?: string;
+}
+
+export interface HledaniNalez {
+  id: string;
+  titulek: string;
+  uryvek: string;
+  meta?: string;
+  cil: HledaniCil;
+}
+
+export interface HledaniSkupina {
+  zdroj: HledaniZdroj;
+  nazev: string;
+  ikona: string;
+  stav: 'ok' | 'nepropojeno' | 'limit' | 'chyba';
+  zprava?: string;
+  celkem: number;
+  nalezy: HledaniNalez[];
+}
+
+/** `zdroje`: „mistni“ (vše kromě pošty a kalendáře), nebo čárkou oddělené id zdrojů. */
+export function fetchHledat(q: string, zdroje: string, signal?: AbortSignal) {
+  return request<{ dotaz: string; skupiny: HledaniSkupina[] }>(`/api/hledat?q=${encodeURIComponent(q)}&zdroje=${encodeURIComponent(zdroje)}`, { signal });
+}

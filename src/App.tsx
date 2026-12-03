@@ -39,6 +39,8 @@ import { World3D } from './world3d/World3D';
 import { AgentPanel } from './components/AgentPanel';
 import { NotifCenter } from './components/NotifCenter';
 import { AgentDock, MoreMenu } from './components/Hud';
+import { Hledani } from './components/Hledani';
+import type { HledaniNalez, Zprava } from './api';
 import { useClock, type LightMode } from './hooks/useClock';
 
 // větší kusy se načtou až ve chvíli, kdy jsou potřeba (rychlejší start, hlavně na telefonu)
@@ -466,6 +468,27 @@ export default function App() {
     setInfoOpen(false);
     setSelectedId(id);
   }, []);
+  // --- 🔍 hledání napříč městečkem (Ctrl+K, „/“) ---
+  const [hledaniOpen, setHledaniOpen] = useState(false);
+  const hledaniOpenRef = useRef(false);
+  hledaniOpenRef.current = hledaniOpen;
+  /** kam skočit po kliknutí na nález (záložka v panelu agenta, případně konkrétní e-mail) */
+  const [skok, setSkok] = useState<{ agent: string; tab?: string; zprava?: Zprava; n: number } | null>(null);
+  const openNalez = useCallback(
+    (n: HledaniNalez) => {
+      const c = n.cil;
+      if (c.druh === 'plakat' && c.id) {
+        setInfoOpen(false);
+        openResearch(c.id);
+        return;
+      }
+      setInfoOpen(false);
+      setSelectedId(c.agent);
+      setSkok({ agent: c.agent, tab: c.tab, zprava: c.zprava, n: Date.now() });
+    },
+    [openResearch],
+  );
+
   const badges = useMemo<Record<string, { n: number; bad?: boolean }>>(
     () => ({
       postak: { n: (posta?.mega ?? 0) + (posta?.odpovedi ?? 0), bad: !!posta?.mega },
@@ -515,6 +538,13 @@ export default function App() {
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
+      // Ctrl+K / ⌘K otevře hledání odkudkoli (i z rozepsaného pole)
+      if ((e.ctrlKey || e.metaKey) && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault();
+        setHledaniOpen((v) => !v);
+        return;
+      }
+      if (hledaniOpenRef.current) return;
       if (e.key === 'Escape') setSelectedId(null);
       const typing = e.target instanceof HTMLInputElement || e.target instanceof HTMLTextAreaElement || e.target instanceof HTMLSelectElement;
       if (typing || e.ctrlKey || e.metaKey || e.altKey || jarvisOpenRef.current) return;
@@ -522,8 +552,9 @@ export default function App() {
         e.preventDefault();
         openJarvis();
       } else if (e.key === '/') {
+        // hledání – a když nic nenajde, poslední řádek pošle text jako úkol týmu
         e.preventDefault();
-        document.querySelector<HTMLInputElement>('.info-command input')?.focus();
+        setHledaniOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
@@ -540,6 +571,11 @@ export default function App() {
         <AgentDock selectedId={selectedId} busy={allBusy} badges={badges} onSelect={(id) => openAgent(selectedId === id ? null : id)} />
         <div className="hud-right">
           <time className="clock">{time.toLocaleTimeString('cs-CZ', { hour: '2-digit', minute: '2-digit' })}</time>
+          {serverOnline && (
+            <button className={`icon-btn hud-search${hledaniOpen ? ' on' : ''}`} onClick={() => setHledaniOpen(true)} title="Hledat v městečku (Ctrl+K nebo /)" aria-label="Hledat v městečku">
+              🔍
+            </button>
+          )}
           {serverOnline && (
             <button className={`icon-btn hud-overview${infoOpen ? ' on' : ''}`} onClick={() => setInfoOpen((v) => !v)} title="Přehled" aria-label="Přehled">
               📊
@@ -681,6 +717,7 @@ export default function App() {
           postaNotice={selectedId === 'postak' ? postaNotice : null}
           onSelectAgent={setSelectedId}
           onPostaChange={() => void reloadPosta()}
+          skok={skok && skok.agent === selectedId ? skok : null}
         />
       </main>
       {updating && (
@@ -692,6 +729,7 @@ export default function App() {
           </div>
         </div>
       )}
+      {serverOnline && <Hledani open={hledaniOpen} onClose={() => setHledaniOpen(false)} onPick={openNalez} onCommand={sendCommand} />}
       {jarvisOpen && (
         <Suspense fallback={<div className="lazy-loading">Jarvis se probouzí…</div>}>
           <JarvisOverlay auto={jarvisAuto} serverOnline={serverOnline} onClose={() => setJarvisOpen(false)} onPhase={onJarvisPhase} onOpenResearch={openResearch} />

@@ -56,12 +56,17 @@ interface PostakPanelProps {
   onOpenChronos: () => void;
   /** změnil se počet nepřečtených / odpovědí */
   onChange: () => void;
+  /** otevřít konkrétní e-mail (skok z hledání 🔍); `n` se mění s každým skokem */
+  otevrit?: { zprava: Zprava; n: number } | null;
 }
 
 /** Pošťák: jedna doručená pošta pro Gmail, Centrum a školní Outlook. */
-export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, onChange }: PostakPanelProps) {
+export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, onChange, otevrit }: PostakPanelProps) {
   const [stav, setStav] = useState<PostaStav | null>(null);
   const [view, setView] = useState<View>('posta');
+  useEffect(() => {
+    if (otevrit) setView('posta');
+  }, [otevrit?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [odpovedi, setOdpovedi] = useState<Odpoved[]>([]);
 
   const loadStav = useCallback(
@@ -121,6 +126,7 @@ export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, o
               onChange();
             }}
             onOpenKasa={onOpenKasa}
+            otevrit={otevrit}
           />
         ) : (
           <p className="hint">Zatím není propojená žádná schránka – nastav je v záložce ⚙️ Schránky.</p>
@@ -143,7 +149,19 @@ export function PostakPanel({ serverOnline, notice, onOpenKasa, onOpenChronos, o
 
 // ---------------------------------------------------------------- doručená pošta
 
-function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPrepared: () => void; onRead: () => void; onOpenKasa: () => void }) {
+function Inbox({
+  stav,
+  onPrepared,
+  onRead,
+  onOpenKasa,
+  otevrit,
+}: {
+  stav: PostaStav;
+  onPrepared: () => void;
+  onRead: () => void;
+  onOpenKasa: () => void;
+  otevrit?: { zprava: Zprava; n: number } | null;
+}) {
   const [ucet, setUcet] = useState<UcetId | 'vse'>('vse');
   const [jenNove, setJenNove] = useState(false);
   const [hledat, setHledat] = useState('');
@@ -151,7 +169,10 @@ function Inbox({ stav, onPrepared, onRead, onOpenKasa }: { stav: PostaStav; onPr
   const [list, setList] = useState<Zprava[] | null>(null);
   const [chyby, setChyby] = useState<{ ucet: UcetId; chyba: string }[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [open, setOpen] = useState<Zprava | null>(null);
+  const [open, setOpen] = useState<Zprava | null>(otevrit?.zprava ?? null);
+  useEffect(() => {
+    if (otevrit) setOpen(otevrit.zprava);
+  }, [otevrit?.n]); // eslint-disable-line react-hooks/exhaustive-deps
   const [compose, setCompose] = useState(false);
   const [skupina, setSkupina] = useState<'dulezite' | 'ostatni' | 'vse'>('dulezite');
 
