@@ -41,7 +41,7 @@ import {
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
 import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
-import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
+import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, provestAkci, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
 import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
 import { getTrh } from './trh.ts';
 import { saveSkolaClient, skolaAuthUrl, skolaDisconnect, skolaFinishAuth, skolaInfo } from './posta-outlook.ts';
@@ -58,8 +58,10 @@ import {
   UPLOAD_MAX,
   addCustomer,
   addInvoice,
+  addPlatba,
   addPohyb,
   deleteCustomer,
+  deletePlatba,
   deleteInvoice,
   deletePohyb,
   discardReview,
@@ -68,9 +70,13 @@ import {
   kasaView,
   readInvoice,
   saveUpload,
+  prehledMesice,
   setBalance,
   updateCustomer,
   updateInvoice,
+  updatePlatba,
+  updatePohyb,
+  zapsatPlatbu,
   uploadTypeOk,
 } from './kasa.ts';
 
@@ -273,6 +279,23 @@ async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (p === '/api/kasa/zustatek' && m === 'POST') return json(res, 200, { pohyb: await setBalance(await body()) });
   if (p === '/api/kasa/zakaznici' && m === 'POST') return json(res, 200, await addCustomer(await body()));
   if (p === '/api/kasa/faktury' && m === 'POST') return json(res, 200, await addInvoice(await body()));
+  if (p === '/api/kasa/prehled' && m === 'GET') {
+    const u = url.searchParams.get('ucet') === 'firemni' ? 'firemni' : 'osobni';
+    return json(res, 200, await prehledMesice(u, url.searchParams.get('mesic') ?? ''));
+  }
+  // pravidelné platby a předplatná
+  if (p === '/api/kasa/platby' && m === 'POST') return json(res, 200, await addPlatba(await body()));
+  const pl = p.match(/^\/api\/kasa\/platby\/([a-f0-9]{8})(\/zapsat|\/preskocit)?$/);
+  if (pl) {
+    const [, pid, akce] = pl;
+    if (akce && m === 'POST') {
+      const b = await body();
+      return json(res, 200, await zapsatPlatbu(pid, { termin: typeof b.termin === 'string' ? b.termin : undefined, preskocit: akce === '/preskocit' }));
+    }
+    if (!akce && m === 'PATCH') return json(res, 200, await updatePlatba(pid, await body()));
+    if (!akce && m === 'DELETE') return json(res, 200, await deletePlatba(pid));
+    return json(res, 405, { error: 'Tohle tu nejde.' });
+  }
 
   // nahrání faktury (PDF/obrázek) → Claude z ní vyčte návrh, který uživatel zkontroluje
   if (p === '/api/kasa/nahrat' && m === 'PUT') {
@@ -327,6 +350,7 @@ async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
     else await deleteCustomer(key);
     return json(res, 200, { ok: true });
   }
+  if (m === 'PATCH' && kind === 'pohyby') return json(res, 200, await updatePohyb(key, await body()));
   if (m === 'PATCH' && kind === 'faktury') return json(res, 200, await updateInvoice(key, await body()));
   if (m === 'PATCH' && kind === 'zakaznici') return json(res, 200, await updateCustomer(key, await body()));
   return json(res, 405, { error: 'Tohle tu nejde.' });
@@ -556,6 +580,14 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     const b = (await readBody(req)) as { id?: string };
     await precistUpozorneni(b.id);
     return json(res, 200, { ok: true });
+  }
+  // tlačítko u upozornění v městečku (stejné jako v Telegramu: zaplaceno, upomínka, zapsat platbu…)
+  if (url.pathname === '/api/upozorneni/akce' && req.method === 'POST') {
+    try {
+      return json(res, 200, { zprava: await provestAkci(String(((await readBody(req)) as { akce?: string }).akce ?? '')) });
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
   }
   if (url.pathname === '/api/upozorneni/nastaveni' && req.method === 'PATCH') return json(res, 200, await nastavitUpozorneni((await readBody(req)) as Record<string, never>));
   if (url.pathname === '/api/telegram') {

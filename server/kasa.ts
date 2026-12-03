@@ -10,6 +10,20 @@ import path from 'node:path';
 import { claude, nowText } from './config.ts';
 import { DATA_DIR, readJson, writeJson } from './store.ts';
 import { recordUsage } from './usage.ts';
+import {
+  OSTATNI,
+  dalsiTermin,
+  dnuMezi,
+  klic,
+  mesicneZa,
+  mesicniPrehled,
+  nazevMesice,
+  odhadKategorie,
+  posunDen,
+  zakladniKategorie,
+  type Perioda,
+  type TypPohybu,
+} from '../src/kasaPrehled.ts';
 
 export const KASA_MODEL = process.env.KASA_MODEL || 'claude-opus-5-5';
 
@@ -34,6 +48,33 @@ export interface Pohyb {
   fakturaId?: string;
   /** úprava zůstatku (srovnání se skutečností na účtu) */
   uprava?: boolean;
+  /** kategorie (jídlo, doprava…); chybí u starších záznamů = „Ostatní“ */
+  kategorie?: string;
+  /** výdaj vznikl zapsáním pravidelné platby */
+  platbaId?: string;
+  /** který termín platby tím byl zaplacen (RRRR-MM-DD) */
+  platbaTermin?: string;
+  vytvoreno: string;
+}
+
+/** Pravidelná platba nebo předplatné (Netflix, nájem, pojištění…). */
+export interface Platba {
+  id: string;
+  nazev: string;
+  /** Kč za jedno období */
+  castka: number;
+  ucet: Ucet;
+  kategorie: string;
+  perioda: Perioda;
+  /** den splatnosti 1–31 */
+  den: number;
+  /** u roční platby měsíc 1–12 */
+  mesic?: number;
+  /** od kdy platí (RRRR-MM-DD) */
+  od: string;
+  /** poslední vyřízený termín (zapsaný jako výdaj nebo přeskočený) */
+  posledni?: string;
+  poznamka?: string;
   vytvoreno: string;
 }
 
@@ -109,6 +150,9 @@ interface KasaData {
   faktury: Faktura[];
   keKontrole: KeKontrole[];
   ja?: MojeFirma | null;
+  /** kategorie, které si uživatel přidal sám */
+  vlastniKategorie: Record<TypPohybu, string[]>;
+  platby: Platba[];
 }
 
 export const smerOf = (f: Pick<Faktura, 'smer'>): Smer => f.smer ?? 'vydana';
@@ -129,7 +173,15 @@ function locked<T>(fn: (d: KasaData) => Promise<T> | T): Promise<T> {
 async function load(): Promise<KasaData> {
   // výchozí hodnota musí být pokaždé nová – sdílená prázdná pole by se jinak plnila a „přežila“ smazání/poškození souboru
   const d = await readJson<Partial<KasaData>>(FILE, {});
-  return { pohyby: d.pohyby ?? [], zakaznici: d.zakaznici ?? [], faktury: d.faktury ?? [], keKontrole: d.keKontrole ?? [], ja: d.ja ?? null };
+  return {
+    pohyby: d.pohyby ?? [],
+    zakaznici: d.zakaznici ?? [],
+    faktury: d.faktury ?? [],
+    keKontrole: d.keKontrole ?? [],
+    ja: d.ja ?? null,
+    vlastniKategorie: { vydaj: d.vlastniKategorie?.vydaj ?? [], prijem: d.vlastniKategorie?.prijem ?? [] },
+    platby: d.platby ?? [],
+  };
 }
 
 // ---------------------------------------------------------------- pomocné
@@ -182,8 +234,22 @@ export interface UcetView {
   mesic: { prijmy: number; vydaje: number };
 }
 
+export interface PlatbaView extends Platba {
+  /** nejbližší nevyřízený termín (RRRR-MM-DD) */
+  dalsi: string;
+  /** dní do něj (záporné = prošvihnutý, nezapsaný) */
+  dni: number;
+  /** průměr za měsíc (roční / 12) */
+  mesicne: number;
+}
+
 export interface KasaView {
   ucty: UcetView[];
+  /** kategorie k výběru (základní + vlastní) */
+  kategorie: Record<TypPohybu, string[]>;
+  platby: PlatbaView[];
+  /** kolik stojí pravidelné platby v průměru za měsíc */
+  platbyMesicne: Record<Ucet, number>;
   pohyby: Pohyb[];
   faktury: FakturaView[];
   /** protistrany: zákazníci i dodavatelé. dluzi = co dluží tobě (vydané), platim = co máš zaplatit ty (přijaté) */
@@ -244,8 +310,18 @@ function view(d: KasaData): KasaView {
       cekaCastka: czkSum(open),
     };
   };
+  const platby = d.platby
+    .map((p) => {
+      const dalsi = dalsiTermin(p);
+      return { ...p, dalsi, dni: dnuMezi(dnes, dalsi), mesicne: Math.round(mesicneZa(p) * 100) / 100 };
+    })
+    .sort((a, b) => a.dalsi.localeCompare(b.dalsi) || a.nazev.localeCompare(b.nazev, 'cs'));
+  const platbyMesicne = (u: Ucet) => Math.round(platby.filter((p) => p.ucet === u).reduce((s, p) => s + p.mesicne, 0) * 100) / 100;
   return {
     ucty,
+    kategorie: { vydaj: kategorieList(d, 'vydaj'), prijem: kategorieList(d, 'prijem') },
+    platby,
+    platbyMesicne: { osobni: platbyMesicne('osobni'), firemni: platbyMesicne('firemni') },
     pohyby: [...d.pohyby].sort((a, b) => b.datum.localeCompare(a.datum) || b.vytvoreno.localeCompare(a.vytvoreno)),
     faktury,
     zakaznici: d.zakaznici
@@ -294,6 +370,24 @@ export async function kasaView(): Promise<KasaView> {
 
 // ---------------------------------------------------------------- pohyby na účtech
 
+const kategorieList = (d: KasaData, typ: TypPohybu) => {
+  const base = zakladniKategorie(typ).filter((k) => k !== OSTATNI);
+  return [...base, ...d.vlastniKategorie[typ].filter((k) => !base.some((b) => klic(b) === klic(k))), OSTATNI];
+};
+
+/** Kategorie z textu: známá (bez ohledu na velikost písmen a háčky), nová vlastní, nebo odhad z popisu. */
+function resolveKategorie(d: KasaData, typ: TypPohybu, raw: unknown, popis: string): string {
+  const name = str(raw, 30).replace(/\s+/g, ' ');
+  if (!name) return odhadKategorie(popis, typ);
+  const known = [...zakladniKategorie(typ), ...d.vlastniKategorie[typ]].find((k) => klic(k) === klic(name));
+  if (known) return known;
+  if (!klic(name)) return OSTATNI;
+  const nova = name[0].toUpperCase() + name.slice(1);
+  if (d.vlastniKategorie[typ].length >= 40) throw new Error('Vlastních kategorií je už moc (nejvýš 40).');
+  d.vlastniKategorie[typ].push(nova);
+  return nova;
+}
+
 export async function addPohyb(input: Record<string, unknown>): Promise<Pohyb> {
   const typ = input.typ === 'prijem' || input.typ === 'vydaj' ? input.typ : null;
   if (!typ) throw new Error('Typ musí být „prijem“ nebo „vydaj“.');
@@ -307,7 +401,19 @@ export async function addPohyb(input: Record<string, unknown>): Promise<Pohyb> {
     vytvoreno: new Date().toISOString(),
   };
   return locked((d) => {
+    p.kategorie = resolveKategorie(d, typ, input.kategorie, p.popis);
     d.pohyby.push(p);
+    return p;
+  });
+}
+
+/** Změní kategorii (a u ručních zápisů i popis) existujícího pohybu. */
+export async function updatePohyb(id: string, input: Record<string, unknown>): Promise<Pohyb> {
+  return locked((d) => {
+    const p = d.pohyby.find((x) => x.id === id);
+    if (!p) throw new Error('Záznam neexistuje.');
+    if (input.kategorie !== undefined) p.kategorie = resolveKategorie(d, p.typ, input.kategorie || OSTATNI, p.popis);
+    if (typeof input.popis === 'string' && !p.fakturaId && !p.uprava) p.popis = str(input.popis, 120) || p.popis;
     return p;
   });
 }
@@ -318,6 +424,9 @@ export async function deletePohyb(id: string): Promise<void> {
     if (!p) throw new Error('Záznam neexistuje.');
     if (p.fakturaId) throw new Error('Tenhle příjem patří k zaplacené faktuře – změň stav faktury na „čeká“, příjem zmizí sám.');
     d.pohyby = d.pohyby.filter((x) => x.id !== id);
+    // smazaný výdaj pravidelné platby → její termín je zase nezapsaný
+    const platba = p.platbaId ? d.platby.find((x) => x.id === p.platbaId) : undefined;
+    if (platba && p.platbaTermin && platba.posledni === p.platbaTermin) platba.posledni = posunDen(p.platbaTermin, -1);
   });
 }
 
@@ -342,6 +451,102 @@ export async function setBalance(input: Record<string, unknown>): Promise<Pohyb 
     d.pohyby.push(p);
     return p;
   });
+}
+
+// ---------------------------------------------------------------- pravidelné platby a předplatná
+
+function platbaFields(d: KasaData, input: Record<string, unknown>, base?: Platba) {
+  const nazev = str(input.nazev ?? base?.nazev, 80);
+  if (!nazev) throw new Error('Napiš, co se platí (např. Netflix, nájem).');
+  const perioda: Perioda = (input.perioda ?? base?.perioda ?? 'mesicne') === 'rocne' ? 'rocne' : 'mesicne';
+  const den = Math.round(Number(input.den ?? base?.den));
+  if (!Number.isFinite(den) || den < 1 || den > 31) throw new Error('Den splatnosti musí být 1 až 31.');
+  const mesic = perioda === 'rocne' ? Math.round(Number(input.mesic ?? base?.mesic)) : undefined;
+  if (perioda === 'rocne' && (!Number.isFinite(mesic) || mesic! < 1 || mesic! > 12)) throw new Error('U roční platby vyber měsíc (1–12).');
+  const kat = input.kategorie ?? base?.kategorie;
+  return {
+    nazev,
+    castka: amount(input.castka ?? base?.castka),
+    ucet: ucet(input.ucet ?? base?.ucet ?? 'osobni'),
+    kategorie: resolveKategorie(d, 'vydaj', kat || 'Předplatné', nazev),
+    perioda,
+    den,
+    ...(perioda === 'rocne' ? { mesic } : {}),
+    poznamka: str(input.poznamka ?? base?.poznamka, 200),
+  };
+}
+
+export async function addPlatba(input: Record<string, unknown>): Promise<Platba> {
+  return locked((d) => {
+    const f = platbaFields(d, input);
+    if (d.platby.some((p) => klic(p.nazev) === klic(f.nazev) && p.ucet === f.ucet)) throw new Error(`„${f.nazev}“ už v pravidelných platbách je.`);
+    // první hlídaný termín: od dneška (nebo od zadaného data) – starší termíny se nezapisují
+    const p: Platba = { id: newId(), ...f, od: ymd(input.od, today()), vytvoreno: new Date().toISOString() };
+    d.platby.push(p);
+    return p;
+  });
+}
+
+export async function updatePlatba(id: string, input: Record<string, unknown>): Promise<Platba> {
+  return locked((d) => {
+    const p = d.platby.find((x) => x.id === id);
+    if (!p) throw new Error('Platba neexistuje.');
+    const f = platbaFields(d, input, p);
+    if (f.perioda === 'mesicne') delete p.mesic;
+    Object.assign(p, f);
+    return p;
+  });
+}
+
+/** Zruší pravidelnou platbu (už zapsané výdaje zůstanou). */
+export async function deletePlatba(id: string): Promise<Platba> {
+  return locked((d) => {
+    const p = d.platby.find((x) => x.id === id);
+    if (!p) throw new Error('Platba neexistuje.');
+    d.platby = d.platby.filter((x) => x.id !== id);
+    return p;
+  });
+}
+
+/**
+ * Zapíše nejbližší termín platby jako výdaj (nebo ho jen přeskočí).
+ * `termin` = který termín uživatel potvrzuje (tlačítko z upozornění) – když už je vyřízený, nic se nezapíše podruhé.
+ */
+export async function zapsatPlatbu(id: string, opts: { termin?: string; preskocit?: boolean } = {}): Promise<{ platba: Platba; pohyb: Pohyb | null; termin: string }> {
+  return locked((d) => {
+    const p = d.platby.find((x) => x.id === id);
+    if (!p) throw new Error('Tahle pravidelná platba už neexistuje.');
+    const termin = dalsiTermin(p);
+    if (opts.termin && opts.termin !== termin) throw new Error(`${p.nazev} k ${opts.termin} už je zapsaná.`);
+    const dnes = today();
+    let pohyb: Pohyb | null = null;
+    if (!opts.preskocit) {
+      pohyb = {
+        id: newId(),
+        ucet: p.ucet,
+        typ: 'vydaj',
+        castka: p.castka,
+        popis: p.nazev,
+        // zaplaceno předem = dnes, prošvihnuté = v den splatnosti
+        datum: termin <= dnes ? termin : dnes,
+        kategorie: p.kategorie,
+        platbaId: p.id,
+        platbaTermin: termin,
+        vytvoreno: new Date().toISOString(),
+      };
+      d.pohyby.push(pohyb);
+    }
+    p.posledni = termin;
+    return { platba: p, pohyb, termin };
+  });
+}
+
+// ---------------------------------------------------------------- měsíční přehled
+
+export async function prehledMesice(u: Ucet, mesic: string) {
+  if (!/^\d{4}-\d{2}$/.test(mesic)) throw new Error('Měsíc zadej jako RRRR-MM.');
+  const d = await load();
+  return mesicniPrehled(d.pohyby, u, mesic);
 }
 
 // ---------------------------------------------------------------- zákazníci
@@ -406,6 +611,7 @@ function paymentFor(f: Faktura, zakaznik: string): Pohyb {
     popis: `Faktura ${f.cislo || ''} – ${zakaznik}`.replace(/\s+–/, ' –').slice(0, 120),
     datum: f.zaplacenoDne ?? today(),
     fakturaId: f.id,
+    kategorie: prijata ? (f.ucet === 'osobni' ? odhadKategorie(f.popis, 'vydaj') : 'Podnikání') : 'Podnikání',
     vytvoreno: new Date().toISOString(),
   };
 }
@@ -685,10 +891,14 @@ Co hlídáš:
 - Peníze k okamžitému použití na dvou účtech: osobní a firemní (ne celý majetek uživatele – jen co má hned k dispozici).
 - Faktury VYDANÉ (uživatel je vystavil zákazníkům – platí se jemu) i PŘIJATÉ (platí je on – e-shopy, služby, dodavatelé): kdy jsou splatné, co je zaplacené a co čeká.
 - Zákazníky a dodavatele (hlavičky z faktur).
+- Kategorie příjmů a výdajů (jídlo, doprava, bydlení, zábava, předplatné, podnikání, ostatní + vlastní) a měsíční přehled: kolik šlo kam, srovnání s minulým měsícem, posledních 6 měsíců.
+- Pravidelné platby a předplatná (Netflix, nájem, pojištění…): kdy se platí, kolik stojí měsíčně. Den před splatností uživateli připomeneš a on ji jedním klepnutím zapíše.
 
 Jak pracuješ:
 - Čísla zjišťuj VÝHRADNĚ nástrojem kasa_prehled, nic si nevymýšlej a nepočítej z paměti.
 - Když uživatel řekne, že něco utratil nebo dostal („zapiš 250 Kč benzín“, „přišlo mi 5 000 od táty“), zapiš to nástrojem zapsat_pohyb. Když není jasné, jestli osobní, nebo firemní, zeptej se (firemní bývá to, co souvisí s podnikáním, fakturami, zákazníky).
+- Ke každému zápisu sama odhadni kategorii z popisu (benzín → Doprava, Lidl → Jídlo, nájem → Bydlení, Netflix → Předplatné, výplata → Výplata). Používej kategorie z přehledu; novou vlastní založ jen, když o ni uživatel řekne.
+- „Kolik jsem utratil za jídlo?“, „jak jsem na tom tenhle měsíc?“ → nástroj mesicni_prehled. Předplatná a pravidelné platby → predplatne_prehled, pridat_platbu, zrusit_platbu, zapsat_platbu.
 - Zaplacení faktury zapiš nástrojem stav_faktury (u vydané se příjem připíše na firemní účet, u přijaté se výdaj odečte z účtu, ze kterého ji platí).
 - Zákazník nezaplatil vydanou fakturu včas? Nabídni upomínku – nástroj pripravit_upominku ji připraví u Pošťáka (s fakturou v příloze) a uživatel ji odešle sám.
 - Faktury se nahrávají v tvém panelu (Kasa → Faktury) a faktury z e-mailu ti sám nosí Pošťák – uživatel je jen zkontroluje.
@@ -698,7 +908,7 @@ Jak pracuješ:
 export const KASA_TOOLS: Anthropic.Beta.BetaTool[] = [
   {
     name: 'kasa_prehled',
-    description: 'Zůstatky obou účtů, příjmy a výdaje tento měsíc, poslední pohyby, faktury (čekající, po splatnosti, zaplacené) a zákazníci.',
+    description: 'Zůstatky obou účtů, příjmy a výdaje tento měsíc, kategorie, poslední pohyby, pravidelné platby, faktury (čekající, po splatnosti, zaplacené) a zákazníci.',
     input_schema: { type: 'object', properties: {}, additionalProperties: false },
   },
   {
@@ -711,9 +921,14 @@ export const KASA_TOOLS: Anthropic.Beta.BetaTool[] = [
         typ: { type: 'string', enum: ['prijem', 'vydaj'] },
         castka: { type: 'number', description: 'Kladná částka v Kč' },
         popis: { type: 'string', description: 'Krátce, za co (např. „Benzín“, „Nákup Lidl“)' },
+        kategorie: {
+          type: 'string',
+          description:
+            'Kategorie odhadnutá z popisu. Výdaje: Jídlo, Doprava, Bydlení, Zábava, Předplatné, Podnikání, Ostatní; příjmy: Výplata, Podnikání, Prodej, Dary, Ostatní; případně vlastní kategorie uživatele z přehledu.',
+        },
         datum: { type: 'string', description: 'RRRR-MM-DD, když to nebylo dnes (nepovinné)' },
       },
-      required: ['ucet', 'typ', 'castka', 'popis'],
+      required: ['ucet', 'typ', 'castka', 'popis', 'kategorie'],
       additionalProperties: false,
     },
   },
@@ -744,7 +959,71 @@ KASA_TOOLS.push({
   },
 });
 
+KASA_TOOLS.push(
+  {
+    name: 'mesicni_prehled',
+    description: 'Měsíční přehled účtu: příjmy, výdaje, výdaje podle kategorií se srovnáním s minulým měsícem a příjmy/výdaje za posledních 6 měsíců.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        ucet: { type: 'string', enum: ['osobni', 'firemni'] },
+        mesic: { type: 'string', description: 'RRRR-MM; bez zadání tento měsíc' },
+      },
+      required: ['ucet'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'predplatne_prehled',
+    description: 'Seznam pravidelných plateb a předplatných: částka, účet, kategorie, perioda, nejbližší termín a měsíční součet.',
+    input_schema: { type: 'object', properties: {}, additionalProperties: false },
+  },
+  {
+    name: 'pridat_platbu',
+    description: 'Přidá pravidelnou platbu nebo předplatné. Kasa ji den předem připomene.',
+    input_schema: {
+      type: 'object',
+      properties: {
+        nazev: { type: 'string', description: 'Co se platí (Netflix, nájem, pojištění auta…)' },
+        castka: { type: 'number', description: 'Kč za jedno období' },
+        ucet: { type: 'string', enum: ['osobni', 'firemni'] },
+        perioda: { type: 'string', enum: ['mesicne', 'rocne'] },
+        den: { type: 'number', description: 'Den v měsíci, kdy se platí (1–31)' },
+        mesic: { type: 'number', description: 'U roční platby měsíc (1–12)' },
+        kategorie: { type: 'string', description: 'Např. Předplatné, Bydlení, Doprava (výchozí Předplatné)' },
+      },
+      required: ['nazev', 'castka', 'ucet', 'perioda', 'den'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'zrusit_platbu',
+    description: 'Zruší pravidelnou platbu / předplatné (už zapsané výdaje zůstanou).',
+    input_schema: {
+      type: 'object',
+      properties: { platba: { type: 'string', description: 'Název nebo id platby z přehledu' } },
+      required: ['platba'],
+      additionalProperties: false,
+    },
+  },
+  {
+    name: 'zapsat_platbu',
+    description: 'Zapíše nejbližší termín pravidelné platby jako výdaj (uživatel potvrdil, že ji zaplatil).',
+    input_schema: {
+      type: 'object',
+      properties: { platba: { type: 'string', description: 'Název nebo id platby z přehledu' } },
+      required: ['platba'],
+      additionalProperties: false,
+    },
+  },
+);
+
 export const KASA_TOOL_LABELS: Record<string, string> = {
+  mesicni_prehled: '📊 Počítám přehled…',
+  predplatne_prehled: '🔁 Procházím předplatná…',
+  pridat_platbu: '🔁 Přidávám platbu…',
+  zrusit_platbu: '🔁 Ruším platbu…',
+  zapsat_platbu: '✍️ Zapisuji platbu…',
   pripravit_upominku: '✉️ Píšu upomínku…',
   kasa_prehled: '💰 Dívám se do kasy…',
   zapsat_pohyb: '✍️ Zapisuji…',
@@ -771,12 +1050,53 @@ export async function kasaText(full: boolean): Promise<string> {
   const v = await kasaView();
   const head = kasaHead(v);
   if (!full) return head;
-  const pohyby = v.pohyby.slice(0, 15).map((p) => `- ${p.datum} ${UCTY[p.ucet]} ${p.typ === 'prijem' ? '+' : '−'}${czk(p.castka)} ${p.popis}`);
+  const pohyby = v.pohyby.slice(0, 15).map((p) => `- ${p.datum} ${UCTY[p.ucet]} ${p.typ === 'prijem' ? '+' : '−'}${czk(p.castka)} ${p.popis} [${p.kategorie || OSTATNI}]`);
+  const kat = `Kategorie výdajů: ${v.kategorie.vydaj.join(', ')}. Kategorie příjmů: ${v.kategorie.prijem.join(', ')}.`;
   const faktury = v.faktury.filter((f) => f.stav !== 'storno').slice(0, 30).map(invoiceLine);
   const zak = v.zakaznici.map(
     (z) => `- ${z.nazev}${z.ico ? `, IČO ${z.ico}` : ''}${z.mesto ? `, ${z.mesto}` : ''}${z.email ? `, ${z.email}` : ''} – faktur ${z.faktur}${z.dluzi ? `, dluží ti ${czk(z.dluzi)}` : ''}${z.platim ? `, máš mu zaplatit ${czk(z.platim)}` : ''}`,
   );
-  return [head, 'Poslední pohyby:', ...(pohyby.length ? pohyby : ['(žádné)']), 'Faktury:', ...(faktury.length ? faktury : ['(žádné)']), 'Zákazníci a dodavatelé:', ...(zak.length ? zak : ['(žádní)'])].join('\n');
+  return [head, kat, platbyText(v), 'Poslední pohyby:', ...(pohyby.length ? pohyby : ['(žádné)']), 'Faktury:', ...(faktury.length ? faktury : ['(žádné)']), 'Zákazníci a dodavatelé:', ...(zak.length ? zak : ['(žádní)'])].join('\n');
+}
+
+function platbaLine(p: PlatbaView): string {
+  const kdy = p.perioda === 'rocne' ? `ročně ${p.den}. ${p.mesic}.` : `měsíčně ${p.den}. den`;
+  const due = p.dni < 0 ? `NEZAPSANÁ, byla splatná ${p.dalsi}` : p.dni === 0 ? 'platí se DNES' : p.dni === 1 ? 'platí se ZÍTRA' : `další ${p.dalsi} (za ${p.dni} dní)`;
+  return `- [${p.id}] ${p.nazev} · ${czk(p.castka)} ${kdy} · ${UCTY[p.ucet].toLowerCase()} účet · ${p.kategorie} · ${due}`;
+}
+
+function platbyText(v: KasaView): string {
+  if (!v.platby.length) return 'Pravidelné platby: žádné.';
+  const sum = (Object.keys(UCTY) as Ucet[]).filter((u) => v.platbyMesicne[u]).map((u) => `${UCTY[u].toLowerCase()} ${czk(v.platbyMesicne[u])}`);
+  return [`Pravidelné platby (průměrně za měsíc: ${sum.join(', ')}):`, ...v.platby.map(platbaLine)].join('\n');
+}
+
+async function najitPlatbu(key: string): Promise<PlatbaView> {
+  const v = await kasaView();
+  const k = klic(key);
+  const hits = v.platby.filter((p) => p.id === key || klic(p.nazev) === k);
+  const loose = hits.length ? hits : v.platby.filter((p) => k && klic(p.nazev).includes(k));
+  if (!loose.length) throw new Error(`Pravidelnou platbu „${key}“ jsem nenašla.`);
+  if (loose.length > 1) throw new Error(`Víc plateb odpovídá „${key}“ – použij id: ${loose.map((p) => `${p.id} (${p.nazev}, ${UCTY[p.ucet].toLowerCase()})`).join(', ')}.`);
+  return loose[0];
+}
+
+function prehledText(u: Ucet, p: ReturnType<typeof mesicniPrehled>): string {
+  const pct = (a: number, b: number) => {
+    if (!b) return '';
+    const n = Math.round((Math.abs(a - b) / b) * 100);
+    return n ? ` (${a > b ? '+' : '−'}${n} % proti minulému)` : ' (stejně jako minule)';
+  };
+  const kat = p.kategorie.filter((k) => k.tento || k.minuly).map((k) => `- ${k.kategorie}: ${czk(k.tento)} (minule ${czk(k.minuly)})`);
+  return [
+    `${UCTY[u]} účet – ${nazevMesice(p.mesic)}: příjmy ${czk(p.prijmy)}${pct(p.prijmy, p.minulePrijmy)}, výdaje ${czk(p.vydaje)}${pct(p.vydaje, p.minuleVydaje)}, bilance ${czk(Math.round((p.prijmy - p.vydaje) * 100) / 100)}.`,
+    'Výdaje podle kategorií:',
+    ...(kat.length ? kat : ['(žádné výdaje)']),
+    ...(p.prijmyKategorie.length ? ['Příjmy podle kategorií:', ...p.prijmyKategorie.map((k) => `- ${k.kategorie}: ${czk(k.castka)}`)] : []),
+    'Posledních 6 měsíců:',
+    ...p.sestMesicu.map((m) => `- ${nazevMesice(m.mesic)}: +${czk(m.prijmy)} / −${czk(m.vydaje)}`),
+    '(Úpravy zůstatku se do přehledu nepočítají.)',
+  ].join('\n');
 }
 
 /** Najde fakturu podle id nebo čísla. */
@@ -797,7 +1117,7 @@ export async function runKasaTool(name: string, input: Record<string, unknown>):
   if (name === 'zapsat_pohyb') {
     const p = await addPohyb(input);
     const v = await kasaView();
-    return `Zapsáno: ${UCTY[p.ucet]} ${p.typ === 'prijem' ? 'příjem' : 'výdaj'} ${czk(p.castka)} – ${p.popis} (${p.datum}). Zůstatek ${UCTY[p.ucet].toLowerCase()}: ${czk(v.ucty.find((u) => u.id === p.ucet)!.zustatek)}.`;
+    return `Zapsáno: ${UCTY[p.ucet]} ${p.typ === 'prijem' ? 'příjem' : 'výdaj'} ${czk(p.castka)} – ${p.popis} (${p.datum}, kategorie ${p.kategorie}). Zůstatek ${UCTY[p.ucet].toLowerCase()}: ${czk(v.ucty.find((u) => u.id === p.ucet)!.zustatek)}.`;
   }
   if (name === 'stav_faktury') {
     const hit = await najitFakturu(str(input.faktura, 40));
@@ -805,6 +1125,25 @@ export async function runKasaTool(name: string, input: Record<string, unknown>):
     const paid = f.stav === 'zaplaceno' && f.mena === 'CZK';
     const move = smerOf(f) === 'prijata' ? `Z účtu ${UCTY[f.ucet ?? 'firemni'].toLowerCase()} odešlo ${czk(f.castka)}.` : `Na firemní účet přibylo ${czk(f.castka)}.`;
     return `Faktura ${f.cislo || f.id} má teď stav „${f.stav}“.${paid ? ` ${move}` : ''}`;
+  }
+  if (name === 'mesicni_prehled') {
+    const u = ucet(input.ucet);
+    const mesic = str(input.mesic, 7) || today().slice(0, 7);
+    return prehledText(u, await prehledMesice(u, mesic));
+  }
+  if (name === 'predplatne_prehled') return platbyText(await kasaView());
+  if (name === 'pridat_platbu') {
+    const p = await addPlatba(input);
+    const v = (await kasaView()).platby.find((x) => x.id === p.id)!;
+    return `Přidáno: ${platbaLine(v)}. Den před splatností to připomenu.`;
+  }
+  if (name === 'zrusit_platbu') {
+    const p = await deletePlatba((await najitPlatbu(str(input.platba, 80))).id);
+    return `Zrušeno: ${p.nazev} (${czk(p.castka)}). Už zapsané výdaje zůstaly.`;
+  }
+  if (name === 'zapsat_platbu') {
+    const r = await zapsatPlatbu((await najitPlatbu(str(input.platba, 80))).id);
+    return `Zapsáno: ${r.platba.nazev} −${czk(r.platba.castka)} z účtu ${UCTY[r.platba.ucet].toLowerCase()} (termín ${r.termin}). Další termín: ${dalsiTermin(r.platba)}.`;
   }
   if (name === 'pripravit_upominku') {
     const hit = await najitFakturu(str(input.faktura, 40));

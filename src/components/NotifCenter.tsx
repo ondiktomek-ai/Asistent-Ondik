@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import {
+  akceUpozorneniApi,
   nastavitTelegramApi,
   nastavitUpozorneniApi,
   odpojitTelegramApi,
@@ -75,6 +76,23 @@ export function NotifCenter({ stav, reload, onSelect }: { stav: UpozorneniStav |
 }
 
 function List({ stav, reload, onSelect }: { stav: UpozorneniStav; reload: () => Promise<void>; onSelect: (agentId: string) => void }) {
+  // výsledek tlačítka u upozornění (např. „✓ Netflix je zapsaný“)
+  const [hotovo, setHotovo] = useState<Record<string, { text: string; chyba?: boolean }>>({});
+  const [busy, setBusy] = useState<string | null>(null);
+  const akce = async (id: string, a: string) => {
+    setBusy(id);
+    try {
+      const r = await akceUpozorneniApi(a);
+      setHotovo((h) => ({ ...h, [id]: { text: r.zprava } }));
+      window.dispatchEvent(new Event('kasa-zmena'));
+      await precistUpozorneniApi(id);
+      await reload();
+    } catch (err) {
+      setHotovo((h) => ({ ...h, [id]: { text: msg(err), chyba: true } }));
+    } finally {
+      setBusy(null);
+    }
+  };
   if (!stav.log.length)
     return (
       <p className="hint">
@@ -108,6 +126,16 @@ function List({ stav, reload, onSelect }: { stav: UpozorneniStav; reload: () => 
                 </small>
               </span>
             </button>
+            {u.tlacitka?.length && !hotovo[u.id] ? (
+              <div className="notif-akce">
+                {u.tlacitka.map((b) => (
+                  <button key={b.akce} disabled={busy === u.id} onClick={() => void akce(u.id, b.akce)}>
+                    {b.text}
+                  </button>
+                ))}
+              </div>
+            ) : null}
+            {hotovo[u.id] && <p className={`notif-akce-vysledek${hotovo[u.id].chyba ? ' chyba' : ''}`}>{hotovo[u.id].text}</p>}
           </li>
         ))}
       </ul>

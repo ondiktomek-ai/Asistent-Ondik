@@ -1,6 +1,7 @@
 /**
  * Upozornění – jedno místo pro všechno, co by tě mělo zajímat, i když městečko nemáš otevřené.
- * Každé 2 minuty projde: poštu (e-maily „reagovat“), Kasu (faktury po splatnosti, k zaplacení, ke kontrole),
+ * Každé 2 minuty projde: poštu (e-maily „reagovat“), Kasu (faktury po splatnosti, k zaplacení, ke kontrole,
+ * pravidelné platby a předplatná den předem),
  * kalendář (co začíná do 15 minut) a Bita (chyby v městečku). Každou věc pošle jen jednou
  * (u faktur po splatnosti znovu po týdnu / třech dnech), do centra upozornění v městečku a na Telegram.
  * V tichých hodinách (výchozí 22:00–7:00) se nic neposílá – ráno přijde jedno shrnutí.
@@ -10,7 +11,7 @@ import { readJson, writeJson } from './store.ts';
 import { agenda } from './calendar.ts';
 import { googleStatus } from './google.ts';
 import { getReport } from './bit.ts';
-import { czk, kasaHead, kasaView, updateInvoice } from './kasa.ts';
+import { UCTY, czk, kasaHead, kasaView, updateInvoice, zapsatPlatbu } from './kasa.ts';
 import { megaZpravy, oznacitPrectene, pripravitUpominku } from './posta.ts';
 import { chatWithAgent } from './ondik.ts';
 import { onTelegram, poslat, startTelegram, type Tlacitko } from './telegram.ts';
@@ -18,8 +19,14 @@ import { onTelegram, poslat, startTelegram, type Tlacitko } from './telegram.ts'
 const FILE = 'upozorneni.json';
 const LOG_MAX = 150;
 
-export type Kategorie = 'posta' | 'faktury' | 'kalendar' | 'mesto';
-export const KATEGORIE: Record<Kategorie, string> = { posta: 'E-maily k vyřízení', faktury: 'Faktury a platby', kalendar: 'Kalendář (15 min předem)', mesto: 'Problémy v městečku' };
+export type Kategorie = 'posta' | 'faktury' | 'platby' | 'kalendar' | 'mesto';
+export const KATEGORIE: Record<Kategorie, string> = {
+  posta: 'E-maily k vyřízení',
+  faktury: 'Faktury a platby',
+  platby: 'Předplatná a pravidelné platby (den předem)',
+  kalendar: 'Kalendář (15 min předem)',
+  mesto: 'Problémy v městečku',
+};
 
 export interface Upozorneni {
   id: string;
@@ -53,7 +60,7 @@ interface Store {
 }
 
 const DEFAULT: Store = {
-  nastaveni: { kategorie: { posta: true, faktury: true, kalendar: true, mesto: true }, ticho: { od: '22:00', do: '07:00' } },
+  nastaveni: { kategorie: { posta: true, faktury: true, platby: true, kalendar: true, mesto: true }, ticho: { od: '22:00', do: '07:00' } },
   odeslano: {},
   log: [],
   fronta: [],
@@ -155,6 +162,16 @@ async function zkontrolovat(s: Store) {
         });
       }
     }
+    // pravidelné platby a předplatná: den předem (a v den splatnosti, když městečko včera neběželo)
+    for (const p of v.platby.filter((x) => x.dni === 0 || x.dni === 1)) {
+      await add(`platba:${p.id}:${p.dalsi}`, {
+        kat: 'platby',
+        ikona: '🔁',
+        agent: 'kasa',
+        text: `${p.dni === 1 ? 'Zítra' : 'Dnes'} se platí: ${p.nazev} ${czk(p.castka)} (${UCTY[p.ucet].toLowerCase()} účet, ${p.kategorie}).`,
+        tlacitka: [{ text: '✓ Zapsat výdaj', akce: `platba:${p.id}:${p.dalsi}` }],
+      });
+    }
     for (const r of v.keKontrole) {
       await add(`kontrola:${r.id}`, {
         kat: 'faktury',
@@ -220,6 +237,30 @@ export async function tick() {
   }
 }
 
+// ---------------------------------------------------------------- tlačítka (Telegram i centrum upozornění)
+
+/** Provede akci z tlačítka u upozornění a vrátí krátkou odpověď pro uživatele. */
+export async function provestAkci(a: string): Promise<string> {
+  const [cmd, id, termin] = a.split(':');
+  if (cmd === 'upominka') {
+    const o = await pripravitUpominku(id);
+    return `✉️ Upomínka pro ${o.komu} je připravená u Pošťáka (K odeslání). Zkontroluj ji a odešli v městečku.`;
+  }
+  if (cmd === 'zaplaceno') {
+    const f = await updateInvoice(id, { stav: 'zaplaceno' });
+    return `✓ Faktura ${f.cislo || ''} je zapsaná jako zaplacená.`;
+  }
+  if (cmd === 'platba') {
+    const r = await zapsatPlatbu(id, { termin });
+    return `✓ ${r.platba.nazev} −${czk(r.platba.castka)} je zapsaná jako výdaj (${UCTY[r.platba.ucet].toLowerCase()} účet).`;
+  }
+  if (cmd === 'precteno') {
+    await oznacitPrectene(a.slice('precteno:'.length));
+    return '✓ Označeno jako přečtené.';
+  }
+  return 'Tohle tlačítko už neplatí.';
+}
+
 // ---------------------------------------------------------------- Telegram: odpovědi a tlačítka
 
 onTelegram({
@@ -232,22 +273,7 @@ onTelegram({
     });
     return reply.trim() || '(Ondik neodpověděl textem)';
   },
-  async akce(a) {
-    const [cmd, id] = a.split(':');
-    if (cmd === 'upominka') {
-      const o = await pripravitUpominku(id);
-      return `✉️ Upomínka pro ${o.komu} je připravená u Pošťáka (K odeslání). Zkontroluj ji a odešli v městečku.`;
-    }
-    if (cmd === 'zaplaceno') {
-      const f = await updateInvoice(id, { stav: 'zaplaceno' });
-      return `✓ Faktura ${f.cislo || ''} je zapsaná jako zaplacená.`;
-    }
-    if (cmd === 'precteno') {
-      await oznacitPrectene(a.slice('precteno:'.length));
-      return '✓ Označeno jako přečtené.';
-    }
-    return 'Tohle tlačítko už neplatí.';
-  },
+  akce: provestAkci,
   async stav() {
     const [v, mail] = await Promise.all([kasaView().catch(() => null), Promise.resolve(megaZpravy())]);
     const parts = [v ? kasaHead(v) : 'Kasa: nedostupná.', `Pošta: ${mail.length ? `${mail.length}× k vyřízení` : 'nic k vyřízení'}.`];

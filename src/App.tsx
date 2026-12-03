@@ -263,6 +263,12 @@ export default function App() {
     return () => clearInterval(t);
     // po rozhovoru s Kasou (mohla něco zapsat) načíst znovu
   }, [serverOnline, reloadKasa, kasaBusy]);
+  // tlačítko v 🔔 (zaplaceno, zapsat platbu…) změnilo kasu → hned načíst
+  useEffect(() => {
+    const f = () => void reloadKasa();
+    window.addEventListener('kasa-zmena', f);
+    return () => window.removeEventListener('kasa-zmena', f);
+  }, [reloadKasa]);
   const kasaAlerts = useMemo(() => {
     if (!kasa) return [];
     const out: { id: string; text: string; detail: string }[] = [];

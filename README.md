@@ -285,6 +285,21 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
   a **🏢 Firemní**. Panel se otevře rovnou kasou: nejdřív zadej, kolik teď máš, pak zapisuj
   příjmy a výdaje. „Srovnat se skutečností“ zapíše rozdíl jako úpravu (⚖️), ať čísla sedí s bankou.
 - **Bublina Kasa** vpravo nahoře v informačním panelu ukazuje oba zůstatky a stav faktur.
+- **Kategorie**: každý příjem a výdaj má kategorii – výdaje *Jídlo, Doprava, Bydlení, Zábava, Předplatné,
+  Podnikání, Ostatní*, příjmy *Výplata, Podnikání, Prodej, Dary, Ostatní* – a můžeš si přidat vlastní
+  (*＋ Vlastní kategorie…*). Když nevybereš, Kasa ji odhadne z popisu (benzín → Doprava, Lidl → Jídlo).
+  V chatu ji odhaduje sama. Kategorii jde kdykoli změnit kliknutím na štítek u pohybu. Starší záznamy
+  bez kategorie se počítají jako *Ostatní*.
+- **📊 Přehled**: zvlášť osobní a firemní účet, měsíc si přepneš šipkami. Nahoře příjmy, výdaje,
+  bilance a kolik měsíčně stojí předplatná; pod tím graf **výdajů podle kategorií** (tento vs. minulý
+  měsíc) a **příjmy a výdaje za posledních 6 měsíců**. Najetím (nebo klepnutím) se ukážou přesná
+  čísla, *📋 Tabulka čísel* je ukáže všechna. Úpravy zůstatku (⚖️) se do přehledu nepočítají.
+- **🔁 Platby** (předplatná a pravidelné platby – Netflix, nájem, pojištění…): název, částka, účet,
+  kategorie, měsíčně / ročně a den splatnosti. **Den předem** (a v den splatnosti, pokud městečko
+  včera neběželo) přijde upozornění do 🔔 i na Telegram s tlačítkem **✓ Zapsat výdaj** – jedním
+  klepnutím se výdaj zapíše a platba se posune na další termín (podruhé se nezapíše). Jde to i v panelu
+  (✓ Zapsat výdaj / ⏭ přeskočit). Nahoře je měsíční součet (roční platby jako 1/12). Smazáním takového
+  výdaje se termín zase vrátí mezi nezapsané. Upozornění jde vypnout v 🔔 → ⚙️ (*Předplatná a pravidelné platby*).
 - **🧾 Faktury** (ty, které vystavuješ zákazníkům): *Nahrát fakturu* (PDF nebo fotka JPG/PNG) →
   Claude (Opus 5.5, asi 1 Kč za fakturu) vyčte odběratele (název, IČO, DIČ, adresu, e-mail,
   telefon), číslo, VS, data a částku → zkontroluješ a uložíš. Zákazník se sám založí, nebo
@@ -301,7 +316,10 @@ přetáhni zpátky na monitor) a městečko znovu otevře. Pak u Jarvise klikni 
 - Přijaté faktury hlídá Kasa 3 dny před splatností (upozornění „Zaplatit…“).
 - **Jarvis** v hlášení řekne, co je v poště k vyřízení, kdo ti dluží a co máš zaplatit (zůstatky jen ráno).
 - Kase můžeš i psát: „zapiš 250 Kč benzín, osobní“, „faktura 2026001 je zaplacená“,
-  „kolik mi kdo dluží?“. Ondik a Jarvis jí můžou zadat úkol.
+  „kolik mi kdo dluží?“, „kolik jsem tenhle měsíc utratil za jídlo?“, „jaká mám předplatná?“,
+  „přidej Spotify 169 Kč měsíčně, 3. den“, „zruš Netflix“, „Netflix jsem zaplatil“.
+  Ondik a Jarvis jí můžou zadat úkol.
+- Tlačítka u upozornění (✓ Zaplaceno, ✉️ Upomínka, ✓ Zapsat výdaj) fungují i v 🔔 centru v městečku, nejen v Telegramu.
 - Data jsou jen na tvém počítači: `data/kasa.json`, soubory faktur v `data/faktury/`.
 - Plán: faktury z e-mailu ve spolupráci s Pošťákem.
 
@@ -385,7 +403,7 @@ Přesná čísla a vyúčtování jsou v **Claude Console → Usage / Cost**.
 | ✉️ Pošta    | Pošťák  | E-maily – Gmail + Centrum.cz                   | plánováno |
 | 📅 Kalendář | Chronos | Google Kalendář: přehled, volno, zápis, připomínky | ✅ po propojení |
 | 📚 Knihovna | Lexa    | Rešerše na webu, plakátky z rešerší            | ✅ běží |
-| 💰 Finance  | Kasa    | Faktury, výdaje, předplatná                    | plánováno |
+| 💰 Finance  | Kasa    | Faktury, výdaje, předplatná                    | hotovo    |
 | 🎬 Kino     | Klik    | Spouštěč: YouTube, Spotify, Google… jedním kliknutím | ✅ běží |
 | 🔧 Dílna    | Bit     | Údržba: kontroly, připomínky, nápady na vylepšení | ✅ běží |
 

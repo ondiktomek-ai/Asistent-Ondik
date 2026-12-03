@@ -4898,6 +4898,7 @@ button {
 
 .kasa-tabs {
   display: flex;
+  flex-wrap: wrap;
   gap: 4px;
   padding: 3px;
   border: 1px solid var(--line);
@@ -5141,9 +5142,274 @@ button {
 .kasa-desc {
   flex: 1;
   min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kasa-desc-text {
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* štítek kategorie u pohybu – klik = změnit */
+.kasa-kat {
+  flex: none;
+  max-width: 100px;
+  padding: 1px 4px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--muted);
+  font: inherit;
+  font-size: 11px;
+  cursor: pointer;
+  appearance: none;
+  text-overflow: ellipsis;
+}
+
+.kasa-kat:hover,
+.kasa-kat:focus {
+  border-color: var(--accent);
+  color: var(--text);
+  outline: none;
+}
+
+.kasa-seg button.on {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+  color: var(--text);
+}
+
+/* ---- Kasa 2.0: přehled s grafy ---- */
+.kasa-prehled,
+.kasa-platby {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.kasa-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: center;
+}
+
+.kasa-filters .kasa-seg {
+  flex: 1 1 200px;
+}
+
+.kasa-month {
+  flex: 1 1 200px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 3px;
+  border-radius: 9px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+}
+
+.kasa-month strong {
+  font-size: 13.5px;
+  text-transform: capitalize;
+}
+
+.kasa-month button {
+  width: 30px;
+  height: 28px;
+  border: 0;
+  border-radius: 7px;
+  background: var(--bg-2);
+  color: var(--text);
+  font-size: 17px;
+  cursor: pointer;
+}
+
+.kasa-month button:disabled {
+  opacity: 0.3;
+  cursor: default;
+}
+
+.kasa-kpis {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+  gap: 8px;
+}
+
+.kasa-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.kasa-kpi small,
+.kasa-kpi span {
+  font-size: 11.5px;
+  color: var(--muted);
+}
+
+.kasa-kpi strong {
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kasa-chart-card {
+  padding: 12px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  background: var(--bg-2);
+}
+
+.kasa-chart-card h3 {
+  margin: 0 0 6px;
+  font-size: 14px;
+}
+
+.kasa-chart {
+  position: relative;
+}
+
+.kasa-chart svg {
+  display: block;
+  overflow: visible;
+}
+
+.kasa-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 14px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.kasa-legend span {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.kasa-legend i {
+  width: 12px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.kchart-grid {
+  stroke: rgba(255, 255, 255, 0.07);
+  stroke-width: 1;
+}
+
+.kchart-base {
+  stroke: rgba(255, 255, 255, 0.22);
+  stroke-width: 1;
+}
+
+.kchart-axis {
+  fill: #7f8aa8;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kchart-axis.now {
+  fill: var(--text);
+  font-weight: 700;
+}
+
+.kchart-label {
+  fill: var(--text);
+  font-size: 12px;
+}
+
+.kchart-value {
+  fill: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.kchart-hit {
+  fill: transparent;
+}
+
+.kchart-row {
+  outline: none;
+  cursor: default;
+}
+
+.kchart-row.on .kchart-hit {
+  fill: rgba(255, 255, 255, 0.05);
+}
+
+.kchart-row.on path {
+  filter: brightness(1.15);
+}
+
+.kchart-tip {
+  position: absolute;
+  transform: translateX(-50%);
+  z-index: 2;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: rgba(13, 17, 32, 0.95);
+  font-size: 12px;
+  pointer-events: none;
+  white-space: nowrap;
+  font-variant-numeric: tabular-nums;
+}
+
+.kchart-tip.side {
+  right: 0;
+  transform: none;
+}
+
+.kchart-tip span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+}
+
+.kchart-tip span b {
+  color: var(--text);
+}
+
+/* klíč série v tooltipu = krátká čárka, ne čtvereček */
+.kchart-tip i {
+  width: 10px;
+  height: 2px;
+  border-radius: 1px;
+}
+
+.kchart-tip small {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.kasa-table table {
+  margin-bottom: 10px;
+}
+
+.kasa-table caption {
+  text-align: left;
+  padding: 6px 0 2px;
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.kasa-table tr.sum td {
+  font-weight: 700;
 }
 
 .kasa-list b {
@@ -5993,6 +6259,17 @@ button {
   margin: 0;
 }
 
+/* na telefonu není zvonek u pravého okraje – okno upozornění drž celé na obrazovce */
+@media (max-width: 760px) {
+  .notif-pop {
+    position: fixed;
+    top: 58px;
+    left: 3vw;
+    right: 3vw;
+    width: auto;
+  }
+}
+
 .notif-pop .error {
   margin: 0;
   padding: 7px 10px;
@@ -6056,6 +6333,37 @@ button {
 .notif-body small {
   font-size: 11px;
   color: var(--muted);
+}
+
+.notif-akce {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 4px 0 2px 37px;
+}
+
+.notif-akce button {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  color: var(--text);
+  font-size: 12px;
+  cursor: pointer;
+}
+
+.notif-akce button:hover {
+  border-color: #f5b83d;
+}
+
+.notif-akce-vysledek {
+  margin: 4px 0 2px 37px;
+  font-size: 12px;
+  color: #4fd18b;
+}
+
+.notif-akce-vysledek.chyba {
+  color: #ff7a7a;
 }
 
 .notif-tg {
