@@ -421,12 +421,33 @@ Přesná čísla a vyúčtování jsou v **Claude Console → Usage / Cost**.
 ## Bit – údržbář a správce nápadů
 
 - Každých **15 minut** zkontroluje městečko: Claude API klíč, Google Kalendář, zdroje zpráv,
-  plakátky, počasí, data a server. Výsledek je u Bita v záložce **🔧 Údržba**.
+  plakátky, počasí, data a server. Výsledek je u Bita v záložce **🛠️ Dílna a údržba**.
 - **Připomíná přihlášení ke Googlu**: aplikace je v testovacím režimu, přihlášení platí 7 dní.
   Den předem se v městečku objeví upozornění s tlačítkem **Přihlásit** a Bit to říká i v bublině.
 - Vede **seznam nápadů na vylepšení** – zapíšeš je v záložce Údržba, nebo je řekneš Bitovi v chatu.
-  Bit sám navrhne další. Kód sám nemění – nápady pak předáš programátorovi (Claude Code).
+  Bit sám navrhne další.
 - Chat běží na **Claude Haiku 5.5** (`BIT_MODEL` v `.env`).
+
+### 🛠️ Bitova dílna – Claude Code opravuje a přidává věci
+
+- Řekni Bitovi, co opravit nebo přidat („v Kase chci u pohybů den v týdnu“). Bit sepíše zadání,
+  ukáže ti ho a zeptá se „Mám to zadat?“. Nebo zadání napiš rovnou v záložce **🛠️ Dílna a údržba**.
+- **Claude Code** (nainstalovaný přes winget) změnu naprogramuje v **oddělené kopii městečka na vlastní
+  větvi** (`bit/…`, složka `%LOCALAPPDATA%\OndiVerse\dilna`). Běžící městečko se tím nerozbije.
+- Dílna pak **sama ověří** (nevěří tvrzení modelu): že nepřibyla knihovna, kontrolu typů, všechny testy
+  a sestavení. V panelu vidíš průběh, shrnutí, výsledky kontrol a **barevný rozdíl kódu**.
+- **🚀 Nasadit** jen po tvém kliknutí: sloučí se větev, sestaví (při chybě se vše vrátí), zapíše verze,
+  pushne na GitHub a městečko se restartuje. **🔁 Upravit/Opravit** naváže na stejnou práci
+  (tvoje připomínka nebo to, co neprošlo; nejvýš 3×). **🗑️ Zahodit** smaže větev i kopii.
+- Hotovo / neprošlo / nasazeno přijde do 🔔 a na Telegram.
+- **Pojistky:** Claude Code běží v omezeném režimu (`--bare --restricted`) – upravuje jen soubory
+  ve své složce, z příkazů smí jen kontrolu typů, testy, sestavení a `git status/diff`; web, soubory
+  mimo složku (`.env`, `data/`) a PowerShell má zakázané (ověřeno). Nedostane hesla městečka,
+  používá vlastní nastavení (ne tvoje Claude Code). Úkol zadáš **jen ty** – Ondik ani jiní agenti
+  (třeba kvůli podvrženému e-mailu) dílnu spustit nemůžou. Nová knihovna = úkol neprojde.
+- **Cena:** platí se z `ANTHROPIC_API_KEY`, počítá se Bitovi do útraty. Drobnost vyšla na 0,13 $;
+  strop je 5 $ a 30 minut na úkol (`DILNA_LIMIT_USD`, `DILNA_LIMIT_MIN`, model `DILNA_MODEL`, výchozí opus).
+- Na velké přestavby (nový agent, vzhled, služby) je lepší Claude Code přímo – dílna je na menší úpravy.
 
 ## Echo – zpravodaj
 

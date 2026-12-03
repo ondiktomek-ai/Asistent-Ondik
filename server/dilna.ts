@@ -195,6 +195,8 @@ function popisNastroje(name: string, input: Record<string, unknown>): string {
 // ---------------------------------------------------------------- práce na úkolu
 
 async function zmenit(u: Ukol, zmena: Partial<Ukol>) {
+  // zahozený úkol už nic nepřepíše (zastavený Claude Code by ho jinak označil jako chybu)
+  if (u.stav === 'zahozeno') return;
   Object.assign(u, zmena);
   await save();
   poZmene?.(u);
@@ -428,9 +430,16 @@ async function uklidit(u: Ukol, smazatVetev: boolean) {
 export async function zahodit(id: string): Promise<Ukol> {
   const u = await najit(id);
   if (u.stav === 'nasazuje' || u.stav === 'nasazeno') throw new Error('Nasazený úkol se zahodit nedá.');
-  if (PRACUJE.includes(u.stav) && proces) proces.kill();
+  const bezel = PRACUJE.includes(u.stav);
+  // nejdřív označit (od teď už úkol nic nepřepíše), pak zastavit a uklidit
+  Object.assign(u, { stav: 'zahozeno', dokonceno: new Date().toISOString() });
+  await save();
+  if (bezel && proces) {
+    proces.kill();
+    // Windows drží soubory zastaveného procesu ještě chvilku zamčené
+    await new Promise((r) => setTimeout(r, 1500));
+  }
   await uklidit(u, true);
-  await zmenit(u, { stav: 'zahozeno', dokonceno: new Date().toISOString() });
   return u;
 }
 
