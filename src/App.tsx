@@ -86,6 +86,14 @@ export default function App() {
   // --- Porada na radnici ---
   const [meetingId, setMeetingId] = useState(0);
   const [meetingActive, setMeetingActive] = useState(false);
+  const [partyId, setPartyId] = useState(0);
+  const [partyActive, setPartyActive] = useState(false);
+  const startParty = () => {
+    if (partyActive || meetingActive) return;
+    setPartyActive(true);
+    setPartyId((n) => n + 1);
+  };
+  const endParty = useCallback(() => setPartyActive(false), []);
   const startMeeting = () => {
     if (meetingActive) return;
     setSelectedId(null);
@@ -475,6 +483,35 @@ export default function App() {
     return () => clearInterval(t);
   }, [serverOnline]);
 
+  // co můžou roboti v městečku říct se skutečnými daty (po kliknutí nebo v rozhovoru)
+  const robotTopics = useMemo(() => {
+    const t: Record<string, string[]> = {};
+    const add = (id: string, line: string | null | undefined) => {
+      if (line) (t[id] ??= []).push(line);
+    };
+    const w = newsroom.weather?.current;
+    const pocasi = w ? `Venku je ${Math.round(w.temp)} °C, ${w.text.toLowerCase()}. ${w.icon}` : null;
+    const zprava = newsroom.feed?.items?.[0];
+    add('echo', zprava ? `Slyšeli jste? ${zprava.title.length > 70 ? `${zprava.title.slice(0, 68)}…` : zprava.title}` : null);
+    add('echo', pocasi);
+    for (const id of ['ondik', 'klik', 'lexa']) add(id, pocasi);
+    if (kasaAlerts.length) add('kasa', `Šéfe, ${kasaAlerts[0].text.charAt(0).toLowerCase()}${kasaAlerts[0].text.slice(1)} 💰`);
+    if (kasa?.ucty?.length) add('kasa', `Na osobním účtu máte ${Math.round(kasa.ucty[0].zustatek).toLocaleString('cs-CZ')} Kč. 💰`);
+    if (posta?.mega) add('postak', `Šéfe, ${posta.mega}× byste měl odepsat. ✉️`);
+    else if (posta) add('postak', 'Pošta je vyřízená, nic hořícího. ✉️');
+    const dnes = new Date().toLocaleDateString('sv-SE');
+    const dalsi = events.find((e) => !e.allDay && e.start.slice(0, 10) === dnes && Date.parse(e.start) > Date.now());
+    if (dalsi) add('chronos', `V ${dalsi.start.slice(11, 16)} máte ${dalsi.summary}. 📅`);
+    else if (events.length) add('chronos', 'Dnes už vás nic nečeká. 📅');
+    if (bitAlerts.length) add('bit', `${bitAlerts[0].text} 🔧`);
+    else add('bit', 'Všechny systémy běží. 💻');
+    if (trh?.tituly?.length) {
+      const z = trh.tituly.find((x) => x.id === 'zlato');
+      if (z) add('kasa', `Zlato je na ${z.cena.toLocaleString('cs-CZ')} ${z.mena}. 🪙`);
+    }
+    return t;
+  }, [newsroom.weather, newsroom.feed, kasaAlerts, kasa, posta, events, bitAlerts, trh]);
+
   // --- telefon: přehled (Kasa, trh, dnes…) jako vysouvací list ---
   const [infoOpen, setInfoOpen] = useState(false);
   const openAgent = useCallback((id: string | null) => {
@@ -604,6 +641,8 @@ export default function App() {
             onLightMode={setLightMode}
             meetingActive={meetingActive}
             onMeeting={startMeeting}
+            partyActive={partyActive}
+            onParty={startParty}
             fullscreen={fullscreen}
             onFullscreen={toggleFullscreen}
             onMarket={trh?.tituly.length ? () => setMarketOpen(true) : undefined}
@@ -619,11 +658,15 @@ export default function App() {
             meetingId={meetingId}
             meetingActive={meetingActive}
             onMeetingEnd={endMeeting}
+            partyId={partyId}
+            onPartyEnd={endParty}
             robotNotes={robotNotes}
+            robotTopics={robotTopics}
+            weather={newsroom.weather}
             onTownSummary={setTown}
             jarvis={!!jarvisState && jarvisState.phase !== 'idle' && jarvisState.phase !== 'error'}
           />
-          <div className="world-hint">Táhni = otočit · kolečko = přiblížit · klik na box = detail</div>
+          <div className="world-hint">Táhni = otočit · kolečko = přiblížit · klik na robota = pozdrav · stánek = kafe pro šéfa · kašna = přání · rybník = kachny</div>
           <Suspense fallback={null}>
             {research && <ResearchPosterView poster={research} onClose={() => setResearch(null)} />}
             {poster && !jarvisOpen && <DigestPoster digest={poster} onClose={closePoster} />}

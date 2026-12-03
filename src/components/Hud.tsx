@@ -56,6 +56,8 @@ export function MoreMenu({
   onLightMode,
   meetingActive,
   onMeeting,
+  partyActive = false,
+  onParty,
   fullscreen,
   onFullscreen,
   onMarket,
@@ -64,6 +66,8 @@ export function MoreMenu({
   onLightMode: (m: LightMode) => void;
   meetingActive: boolean;
   onMeeting: () => void;
+  partyActive?: boolean;
+  onParty?: () => void;
   fullscreen: boolean;
   onFullscreen: () => void;
   onMarket?: () => void;
@@ -90,6 +94,11 @@ export function MoreMenu({
           <button role="menuitem" onClick={run(onMeeting)} disabled={meetingActive}>
             🏛️ {meetingActive ? 'Porada probíhá…' : 'Svolat poradu'}
           </button>
+          {onParty && (
+            <button role="menuitem" onClick={run(onParty)} disabled={partyActive || meetingActive}>
+              🎉 {partyActive ? 'Oslava probíhá…' : 'Uspořádat oslavu'}
+            </button>
+          )}
           {onMarket && (
             <button role="menuitem" onClick={run(onMarket)}>
               📈 Burza – zlato, Amundi, NVIDIA

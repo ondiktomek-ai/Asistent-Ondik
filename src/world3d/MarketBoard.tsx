@@ -101,6 +101,8 @@ export function MarketBoard({ position, trh, onOpen }: { position: [number, numb
   const bh = (bw * H) / W;
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // tažení kamerou není kliknutí
+    if (e.delta > 6) return;
     onOpen();
   };
   return (

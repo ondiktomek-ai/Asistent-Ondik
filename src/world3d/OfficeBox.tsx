@@ -7,6 +7,7 @@ import { BOX, placementId, type BoxPlacement } from '../world/layout';
 import { B, Bed, MovingBoxes, Nightstand, Plant } from './props';
 import { INTERIORS } from './themes';
 import { useSceneReady } from './useSceneReady';
+import { StaticMerge } from './merge';
 
 export function tint(hex: string, toWhite: number) {
   return '#' + new Color(hex).lerp(new Color('#ffffff'), toWhite).getHexString();
@@ -34,6 +35,8 @@ export const OfficeBox = memo(function OfficeBox({ placement, agent, selected, n
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // tažení kamerou není kliknutí
+    if (e.delta > 6) return;
     onSelect(id);
   };
   const over = (e: ThreeEvent<PointerEvent>) => {
@@ -103,12 +106,13 @@ export const OfficeBox = memo(function OfficeBox({ placement, agent, selected, n
 
       {agent && interior ? (
         <>
-          {/* bydlení */}
-          <Bed p={[-2.2, 0, -1.4]} color={accent} />
-          <Nightstand p={[-1.35, 0, -2.15]} lampOn={night} />
-          <Plant p={[-2.55, 0, 1.9]} s={0.9} />
-          {/* pracoviště */}
-          {interior.render({ accent, time, night })}
+          {/* bydlení a pracoviště – statické věci se po načtení sloučí (výkon) */}
+          <StaticMerge>
+            <Bed p={[-2.2, 0, -1.4]} color={accent} />
+            <Nightstand p={[-1.35, 0, -2.15]} lampOn={night} />
+            <Plant p={[-2.55, 0, 1.9]} s={0.9} />
+            {interior.render({ accent, time, night })}
+          </StaticMerge>
           {interior.wall && <group ref={wallDecor}>{interior.wall({ accent, time, night })}</group>}
         </>
       ) : (

@@ -8031,3 +8031,70 @@ button.icard:hover {
 .dilna-historie .dilna-ukol {
   margin-top: 8px;
 }
+
+/* ---------- městečko: emoce, jmenovky robotů, stánky ---------- */
+.emote3d {
+  font-size: 22px;
+  filter: drop-shadow(0 2px 3px rgba(0, 0, 0, 0.35));
+  animation: emote-float 2.4s ease-out forwards;
+}
+
+@keyframes emote-float {
+  0% {
+    opacity: 0;
+    transform: translateY(6px) scale(0.6);
+  }
+  15% {
+    opacity: 1;
+    transform: translateY(0) scale(1.1);
+  }
+  80% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translateY(-14px) scale(1);
+  }
+}
+
+.nameplate3d {
+  display: grid;
+  gap: 1px;
+  justify-items: center;
+  padding: 5px 10px;
+  border-radius: 10px;
+  background: rgba(15, 20, 34, 0.86);
+  border: 1px solid color-mix(in srgb, var(--accent) 60%, transparent);
+  color: #eef2ff;
+  white-space: nowrap;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.35);
+  transform: translateY(34px);
+}
+
+.nameplate3d strong {
+  font-size: 13px;
+}
+
+.nameplate3d span {
+  font-size: 11.5px;
+  color: #b9c3dc;
+}
+
+.nameplate3d small {
+  font-size: 10.5px;
+  color: #ff9db0;
+}
+
+.stall-sign small {
+  display: block;
+  font-size: 0.72em;
+  font-weight: 500;
+  opacity: 0.85;
+  margin-top: 1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .emote3d {
+    animation: none;
+  }
+}

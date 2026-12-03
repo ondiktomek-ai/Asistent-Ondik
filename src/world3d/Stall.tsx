@@ -1,4 +1,6 @@
+import { useState } from 'react';
 import { Html } from '@react-three/drei';
+import type { ThreeEvent } from '@react-three/fiber';
 import type { StallDef } from './town';
 import { B, C, S } from './props';
 import { useSceneReady } from './useSceneReady';
@@ -47,14 +49,39 @@ function Goods({ item }: { item: StallDef['item'] }) {
   );
 }
 
-/** Stánek na náměstí, kam si roboti chodí nakoupit. Pult míří do středu městečka. */
-export function Stall({ stall }: { stall: StallDef }) {
+/** Stánek na náměstí, kam si roboti chodí nakoupit. Pult míří do středu městečka.
+ * Klik = objednávka pro šéfa: nejbližší volný robot to koupí a donese na radnici. */
+export function Stall({ stall, onOrder }: { stall: StallDef; onOrder?: () => string | null }) {
   const ready = useSceneReady();
+  const [hover, setHover] = useState(false);
+  const [msg, setMsg] = useState<string | null>(null);
+  const click = (e: ThreeEvent<MouseEvent>) => {
+    e.stopPropagation();
+    // tažení kamerou není kliknutí
+    if (e.delta > 6) return;
+    if (!onOrder) return;
+    const who = onOrder();
+    setMsg(who ? `${who} už běží! 🏃` : 'Teď nikdo nemá čas 😅');
+    setTimeout(() => setMsg(null), 3500);
+  };
   // natočit čelem ke středu (k okružní cestě)
   const rot = stall.angle + Math.PI;
   const stripes = 7;
   return (
-    <group position={[stall.pos[0], 0, stall.pos[1]]} rotation={[0, rot, 0]}>
+    <group
+      position={[stall.pos[0], 0, stall.pos[1]]}
+      rotation={[0, rot, 0]}
+      onClick={click}
+      onPointerOver={(e) => {
+        e.stopPropagation();
+        setHover(true);
+        document.body.style.cursor = 'pointer';
+      }}
+      onPointerOut={() => {
+        setHover(false);
+        document.body.style.cursor = '';
+      }}
+    >
       {/* pult */}
       <B p={[0, 0.45, 0]} s={[1.6, 0.9, 0.7]} c="#c99a68" />
       <B p={[0, 0.92, 0]} s={[1.7, 0.06, 0.8]} c="#8a6440" />
@@ -72,8 +99,9 @@ export function Stall({ stall }: { stall: StallDef }) {
       <Goods item={stall.item} />
       {ready && (
         <Html position={[0, 2.95, 0]} center distanceFactor={14} zIndexRange={[9, 0]} style={{ pointerEvents: 'none' }}>
-          <div className="stall-sign">
+          <div className={`stall-sign${hover || msg ? ' hover' : ''}`}>
             {stall.icon} {stall.name}
+            {(hover || msg) && <small>{msg ?? `klikni = ${stall.item === 'kafe' ? 'kafe' : 'dobrota'} pro šéfa`}</small>}
           </div>
         </Html>
       )}

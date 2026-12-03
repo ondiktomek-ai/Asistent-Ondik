@@ -5,6 +5,7 @@ import { DoubleSide, type Group, type Mesh, type PointLight } from 'three';
 import { TOWN_HALL_ID, TOWN_HALL_RADIUS } from '../world/layout';
 import { B, C, Chair, Desk, Plant, S } from './props';
 import { useSceneReady } from './useSceneReady';
+import { StaticMerge } from './merge';
 
 const STONE = '#e9e4d8';
 const GOLD = '#f5b83d';
@@ -66,6 +67,8 @@ export function TownHall({ selected, darkness, onSelect, jarvis = false }: { sel
 
   const click = (e: ThreeEvent<MouseEvent>) => {
     e.stopPropagation();
+    // tažení kamerou není kliknutí
+    if (e.delta > 6) return;
     onSelect(TOWN_HALL_ID);
   };
 
@@ -98,6 +101,7 @@ export function TownHall({ selected, darkness, onSelect, jarvis = false }: { sel
       </mesh>
 
       {/* sloupy */}
+      <StaticMerge>
       {Array.from({ length: columns }, (_, i) => {
         const a = (i / columns) * Math.PI * 2;
         const x = Math.sin(a) * colR;
@@ -110,6 +114,7 @@ export function TownHall({ selected, darkness, onSelect, jarvis = false }: { sel
           </group>
         );
       })}
+      </StaticMerge>
       {/* obvodový věnec a kupole */}
       <mesh position={[0, floorY + colH + 0.08, 0]} rotation={[Math.PI / 2, 0, 0]} castShadow>
         <torusGeometry args={[colR, 0.13, 10, 56]} />

@@ -99,14 +99,43 @@ Kontrola typů: `npx tsc -p . --noEmit` (zahrnuje i testy).
 
 ## Život v městečku
 
-Roboti nejsou zavření v kancelářích: pracují v boxech, ale občas si dojdou **nakoupit do stánků**
-na náměstí (☕ kavárna, 🥐 pekárna, 🍎 ovoce, 🍦 zmrzlina) a nesou si nákup v ruce, **navštěvují se**
-(pozdraví a popovídají si) nebo se **projdou** kolem radnice. V noci spí u postele.
-Tlačítkem **🏛️ Svolat poradu** se všichni sejdou na radnici kolem podstavce pro Jarvise,
-každý řekne, jak na tom je, a pak se rozejdou. Když agent pracuje (chat, plakátek), vrátí se ke stolu.
+Roboti si v městečku žijí vlastní životy. Každý má **potřeby** – energii, jídlo, společnost
+a zábavu – které během dne klesají, a podle nich, denní doby a své povahy si vybírá, co dělat:
 
-Logika je v `src/world3d/TownLife.tsx` (plánování činností a cest), geometrie cest a stánků
-v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí čas.
+- **pracuje** v boxu (u stolu ťuká do klávesnice), ráno si zajde **na kafe**, v poledne do pekárny
+  nebo pro ovoce (☕ 🥐 🍎 🍦), v zimě si občas dá horký čaj,
+- **navštěvuje kamarády**, sedá si na **lavičky** (Lexa a Archivář si čtou knížku), chodí na
+  **procházky parkem**, **krmí kachny** u rybníka, Kasa ráda kouká na **burzovní tabuli**,
+- večer se schází **u kašny** – v adventu u **vánočního stromu** se světýlky a dárky,
+- v noci si **lehnou do postele** (Ondik usne v křesle na radnici), Bit je noční pták a ještě
+  obejde městečko s **baterkou**; ráno vstávají s „Dobré ráno!“.
+- Když se dva potkají, zastaví se a pozdraví. **Kamarádství** roste a pamatuje se (i po restartu);
+  nejlepší kamarády ukáže jmenovka a přehled vpravo („Kasa a Lexa jsou teď nejlepší kamarádi ❤️“).
+- **Počasí je skutečné** (Lipník): v dešti chodí ven méně a s **deštníkem**, sněží, v mrazu
+  zamrzne rybník (kachny bruslí). **Slunce putuje** podle skutečného času – v prosinci je
+  tma už v půl páté, v létě dlouhé večery; zlatá hodinka, hvězdy, měsíc, mraky, ptáci, v létě světlušky.
+- Roční období: na jaře kvetou stromy, v létě je vše zelené, na podzim barevné, v zimě holé.
+
+**Co jde v městečku rozkliknout**
+- **robot** – zamává a řekne něco užitečného se skutečnými daty („Šéfe, Štandera dluží…“,
+  „V 15:00 máte…“, „Slyšeli jste? …“); po najetí myší jmenovka s náladou a tím, co dělá.
+  Když je vybraný robot venku, **kamera ho sleduje**.
+- **stánek** – objednávka pro šéfa: nejbližší volný robot to koupí a **donese ti na stůl na radnici**,
+- **kašna / vánoční strom** – přání (jiskry, roboti kolem se rozzáří),
+- **rybník** – kachny připlavou ke břehu,
+- **⋯ → 🎉 Uspořádat oslavu** – všichni se sejdou u kašny/stromu, tančí, lampiony a konfety;
+  **🏛️ Svolat poradu** – porada na radnici.
+
+Tažení kamerou se už nepočítá jako kliknutí (dřív omylem otevíralo boxy).
+
+**Výkon:** statické vybavení boxů se po načtení sloučí do pár tvarů, lampy a stromy se kreslí jako
+instance, drobnosti nevrhají stín a stíny se přepočítávají každý třetí snímek – z ~3 250 vykreslení
+na snímek je ~760. Na slabším počítači se navíc samo sníží rozlišení.
+
+Logika je v `src/world3d/sim.ts` (potřeby, rozhodování, cesty – testy v `tests/mestecko.test.ts`),
+vykreslení robotů v `TownLife.tsx` a `Robot3D.tsx`, krajina `Nature.tsx`, náměstí `Plaza.tsx`,
+obloha `Sky.tsx`, slunce a počasí `nebe.ts`, geometrie `town.ts`.
+Pro ladění: `?ladeni&rychlost=5` zrychlí čas, `?ladeni&hodina=14` ukáže jinou denní dobu.
 
 ## Jarvis – mluvené hlášení a hlasový rozhovor
 
