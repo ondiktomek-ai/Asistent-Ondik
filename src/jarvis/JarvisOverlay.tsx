@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createBriefing, launch, onServerPc, otevritDokument, sendMessage, type Briefing, type BriefingSegment, type ChatAttachment, type SegmentKind } from '../api';
 import { JarvisOrb, type OrbState } from './JarvisOrb';
+import { BootLog, Corners, HudSide, RingText, type JarvisTelemetry } from './JarvisHud';
 import { BriefingStage } from './BriefingStage';
 import { canAutoplay, loadAutopilot, saveAutopilot, type AutopilotSettings } from './autopilot';
 import { IntroMusic, deleteIntro, fetchIntroInfo, loadIntroSettings, saveIntroSettings, uploadIntro, type IntroInfo, type IntroSettings } from './intro';
@@ -72,6 +73,8 @@ interface Props {
   onOpenResearch: (id: string) => void;
   /** Otevřel ho autopilot (bez kliknutí) – když prohlížeč nedovolí zvuk, počká na klepnutí. */
   auto?: boolean;
+  /** živé údaje pro HUD (čas, počasí, agenda, finance) */
+  telemetry?: JarvisTelemetry;
 }
 
 interface Exchange {
@@ -80,7 +83,7 @@ interface Exchange {
 }
 
 /** Celoobrazovkový Jarvis: mluvené hlášení a hlasový rozhovor. */
-export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, auto = false }: Props) {
+export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, auto = false, telemetry }: Props) {
   const speaker = useRef(new Speaker()).current;
   const mic = useRef({ level: 0 }).current;
   const music = useRef(new IntroMusic()).current;
@@ -643,7 +646,21 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
               : null;
 
   return (
-    <div className={`jarvis jarvis-${phase}${onAir ? ' jarvis-onair' : ''}`} role="dialog" aria-modal="true" aria-label="Jarvis">
+    <div
+      className={`jarvis jarvis-${phase}${onAir ? ' jarvis-onair' : ''}`}
+      role="dialog"
+      aria-modal="true"
+      aria-label="Jarvis"
+      onPointerMove={(e) => {
+        // jemná paralaxa: jádro a panely se lehce posouvají za kurzorem
+        const el = e.currentTarget;
+        const r = el.getBoundingClientRect();
+        el.style.setProperty('--px', (((e.clientX - r.left) / r.width) * 2 - 1).toFixed(3));
+        el.style.setProperty('--py', (((e.clientY - r.top) / r.height) * 2 - 1).toFixed(3));
+      }}
+    >
+      <Corners />
+      <div className="jv-hex" aria-hidden />
       <div className="jv-aurora" aria-hidden>
         <i />
         <i />
@@ -864,7 +881,8 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       ) : (
       <div className="jarvis-main">
         <aside className="jarvis-cards" aria-label="Přehled">
-          {showWeather && briefing?.weather && (
+          {telemetry && <HudSide side="left" telemetry={telemetry} />}
+          {showWeather && briefing?.weather && !telemetry?.pocasi && (
             <div className={`jv-card${current?.kind === 'uvod' || current?.kind === 'pocasi' ? ' active' : ''}`}>
               <div className="jv-card-head">📍 Lipník nad Bečvou</div>
               <div className="jarvis-weather">
@@ -948,7 +966,9 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         <section className={`jarvis-center${helpOpen && micDenied ? ' with-help' : ''}`}>
           <div className="jv-orb">
             <JarvisOrb state={orbState} level={level} />
+            <RingText />
           </div>
+          {telemetry && <BootLog t={telemetry} />}
           <div className="jarvis-status" aria-live="polite">
             {statusText}
           </div>
@@ -1003,6 +1023,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         </section>
 
         <aside className="jarvis-log" aria-label="Rozhovor">
+          {telemetry && <HudSide side="right" telemetry={telemetry} />}
           {exchanges.map((e, i) => (
             <div key={i} className="jarvis-exchange">
               <p className="q">

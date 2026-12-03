@@ -153,6 +153,13 @@ Pro ladění: `?ladeni&rychlost=5` zrychlí čas, `?ladeni&hodina=14` ukáže ji
 - Rozpoznávání řeči posílá zvuk z mikrofonu Microsoftu (Edge) nebo Googlu (Chrome).
   Na telefonu mikrofon funguje jen přes zabezpečenou adresu (https, např. Tailscale) –
   přes běžnou adresu v síti se dá Jarvisovi psát a mluví nahlas.
+- **Holografický HUD:** uprostřed jádro jako z Iron Mana – otáčející se 3D koule z částic, která se
+  při řeči vlní podle hlasu, prstence reaktoru se segmenty a stupnicí, spektrum hlasu, při přemýšlení
+  radarový sken a komety, při poslouchání vlny od středu; změna stavu vyšle rázovou vlnu. Kolem
+  panely se živými údaji (čas, počasí v Lipníku, další schůzka a pošta, zůstatek, upozornění Kasy
+  a burza), rotující nápis po obvodu, rohové rámečky, šestiúhelníková mřížka a jemná paralaxa za
+  myší. Při otevření se jádro „sestaví“ a proběhne kontrola systémů (jádro, hlas, počasí, kalendář,
+  pošta, Bit).
 - **Vysílání jako ve zprávách:** během hlášení je Jarvis vlevo jako moderátor a na velké
   obrazovce se animuje každá část – hodiny, počasí s grafem na 12 hodin, přilétající titulky
   (zvýrazní se ta, o které právě mluví), časová osa programu. Mezi částmi přelétne nápis sekce,

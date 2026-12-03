@@ -8098,3 +8098,412 @@ button.icard:hover {
     animation: none;
   }
 }
+
+/* =====================================================================
+   JARVIS 3 – holografický HUD (jádro, panely, rohy, startovací sekvence)
+   ===================================================================== */
+.jv-hex {
+  position: absolute;
+  inset: -20px;
+  pointer-events: none;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='97' viewBox='0 0 56 97'%3E%3Cpath d='M28 1 L55 17 L55 48 L28 64 L1 48 L1 17 Z M28 64 L28 96' fill='none' stroke='%235ee7ff' stroke-opacity='0.07' stroke-width='1'/%3E%3C/svg%3E");
+  background-size: 56px 97px;
+  -webkit-mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 78%);
+  mask-image: radial-gradient(ellipse at 50% 45%, #000 0%, rgba(0, 0, 0, 0.55) 45%, transparent 78%);
+  transform: translate(calc(var(--px, 0) * -6px), calc(var(--py, 0) * -6px));
+  transition: transform 0.4s ease-out;
+  animation: jh-fade 1.6s ease-out both;
+}
+
+.jh-corners {
+  position: absolute;
+  inset: 12px;
+  pointer-events: none;
+  z-index: 1;
+}
+
+.jh-corner {
+  position: absolute;
+  width: 54px;
+  height: 54px;
+  fill: none;
+  stroke: rgba(var(--j), 0.6);
+  stroke-width: 2;
+  stroke-dasharray: 80;
+  stroke-dashoffset: 80;
+  animation: jh-draw 1s ease-out 0.15s forwards;
+  filter: drop-shadow(0 0 6px rgba(var(--j), 0.5));
+}
+
+.jh-corner .thin {
+  stroke-width: 1;
+  stroke: rgba(var(--gold, 255, 196, 107), 0.55);
+}
+
+.jh-tl {
+  top: 0;
+  left: 0;
+}
+
+.jh-tr {
+  top: 0;
+  right: 0;
+  transform: scaleX(-1);
+}
+
+.jh-bl {
+  bottom: 0;
+  left: 0;
+  transform: scaleY(-1);
+}
+
+.jh-br {
+  bottom: 0;
+  right: 0;
+  transform: scale(-1, -1);
+}
+
+@keyframes jh-draw {
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes jh-fade {
+  from {
+    opacity: 0;
+  }
+}
+
+/* jádro: větší, s rotujícím nápisem a paralaxou */
+.jarvis-main .jv-orb {
+  position: relative;
+  width: min(54vh, 100%, 600px);
+  height: min(54vh, 100%, 600px);
+  transform: translate(calc(var(--px, 0) * 9px), calc(var(--py, 0) * 7px));
+  transition: transform 0.35s ease-out;
+}
+
+.jh-ringtext {
+  position: absolute;
+  inset: -6%;
+  width: 112%;
+  height: 112%;
+  pointer-events: none;
+  animation: jh-spin 70s linear infinite, jh-fade 2.2s ease-out both;
+}
+
+.jh-ringtext text {
+  font: 600 4.6px ui-monospace, Consolas, monospace;
+  letter-spacing: 1.25px;
+  fill: rgba(var(--j), 0.4);
+}
+
+@keyframes jh-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* stav: v hranatých závorkách jako na displeji */
+.jarvis-main .jarvis-status::before {
+  content: '⟨  ';
+  opacity: 0.55;
+}
+
+.jarvis-main .jarvis-status::after {
+  content: '  ⟩';
+  opacity: 0.55;
+}
+
+.jarvis-listening .jarvis-main .jarvis-status::before,
+.jarvis-listening .jarvis-main .jarvis-status::after {
+  content: '';
+}
+
+/* titulky: tenká linka nad textem */
+.jarvis-main .jarvis-subtitle {
+  position: relative;
+  padding-top: 14px;
+}
+
+.jarvis-main .jarvis-subtitle::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(380px, 60%);
+  height: 1px;
+  transform: translateX(-50%);
+  background: linear-gradient(90deg, transparent, rgba(var(--j), 0.55), transparent);
+}
+
+/* panely se živými údaji */
+.jh {
+  display: grid;
+  gap: 12px;
+  flex-shrink: 0;
+  transform: translate(calc(var(--px, 0) * -5px), calc(var(--py, 0) * -4px));
+  transition: transform 0.4s ease-out;
+}
+
+.jh-readout {
+  position: relative;
+  padding: 12px 16px 13px;
+  background: linear-gradient(100deg, rgba(var(--j), 0.1), rgba(var(--j), 0.02) 70%);
+  clip-path: polygon(0 0, calc(100% - 14px) 0, 100% 14px, 100% 100%, 14px 100%, 0 calc(100% - 14px));
+  animation: jh-in 0.7s cubic-bezier(0.2, 0.9, 0.3, 1.1) both;
+}
+
+.jh-side-left .jh-readout {
+  border-left: 2px solid rgba(var(--j), 0.7);
+}
+
+.jh-side-right .jh-readout {
+  border-right: 2px solid rgba(var(--j), 0.7);
+  text-align: right;
+}
+
+.jh-side-right .jh-readout {
+  clip-path: polygon(14px 0, 100% 0, 100% calc(100% - 14px), calc(100% - 14px) 100%, 0 100%, 0 14px);
+}
+
+@keyframes jh-in {
+  from {
+    opacity: 0;
+    transform: translateX(-18px);
+    filter: blur(4px);
+  }
+}
+
+.jh-side-right .jh-readout {
+  animation-name: jh-in-r;
+}
+
+@keyframes jh-in-r {
+  from {
+    opacity: 0;
+    transform: translateX(18px);
+    filter: blur(4px);
+  }
+}
+
+.jh-label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin-bottom: 4px;
+  font: 600 10.5px ui-monospace, Consolas, monospace;
+  letter-spacing: 0.26em;
+  color: rgba(var(--gold, 255, 196, 107), 0.85);
+}
+
+.jh-side-right .jh-label {
+  justify-content: flex-end;
+}
+
+.jh-label i {
+  width: 6px;
+  height: 6px;
+  background: rgb(var(--j));
+  box-shadow: 0 0 8px rgb(var(--j));
+  animation: jh-blink 2.4s steps(1) infinite;
+}
+
+@keyframes jh-blink {
+  50% {
+    opacity: 0.25;
+  }
+}
+
+.jh-big {
+  font-size: 34px;
+  font-weight: 300;
+  line-height: 1.1;
+  color: #f2fbff;
+  text-shadow: 0 0 16px rgba(var(--j), 0.45);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.jh-money {
+  font-size: 28px;
+}
+
+.jh-sec {
+  margin-left: 4px;
+  font-size: 15px;
+  opacity: 0.55;
+}
+
+.jh-mid {
+  font-size: 16px;
+  font-weight: 500;
+  color: #eafaff;
+  line-height: 1.35;
+}
+
+.jh-sub {
+  margin-top: 3px;
+  font-size: 12.5px;
+  color: rgba(223, 246, 255, 0.62);
+}
+
+.jh-alert {
+  margin-top: 5px;
+  font-size: 12px;
+  color: #ffb37a;
+}
+
+.jh-tickers {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+  margin-top: 6px;
+  font: 500 11.5px ui-monospace, Consolas, monospace;
+  color: rgba(223, 246, 255, 0.7);
+}
+
+.jh-side-right .jh-tickers {
+  justify-content: flex-end;
+}
+
+.jh-tickers .up {
+  color: #5ee7a3;
+}
+
+.jh-tickers .down {
+  color: #ff8a95;
+}
+
+/* vodicí čára (uvnitř panelu, míří k jádru) */
+.jh-leader {
+  position: absolute;
+  top: 8px;
+  width: 64px;
+  height: 22px;
+  fill: none;
+  stroke: rgba(var(--j), 0.5);
+  stroke-width: 1.4;
+  stroke-dasharray: 160;
+  stroke-dashoffset: 160;
+  animation: jh-draw 1.2s ease-out 0.8s forwards;
+  overflow: visible;
+}
+
+.jh-leader circle {
+  fill: rgb(var(--j));
+  stroke: none;
+}
+
+.jh-side-left .jh-leader {
+  right: 10px;
+}
+
+.jh-side-right .jh-leader {
+  left: 10px;
+}
+
+.jh-lb .jh-leader,
+.jh-rb .jh-leader {
+  top: auto;
+  bottom: 8px;
+}
+
+/* startovací kontrola systémů */
+.jarvis-center {
+  position: relative;
+}
+
+.jh-boot {
+  position: absolute;
+  left: 0;
+  top: 6px;
+  z-index: 2;
+  display: grid;
+  gap: 2px;
+  font: 500 11px ui-monospace, Consolas, monospace;
+  letter-spacing: 0.08em;
+  color: rgba(223, 246, 255, 0.6);
+  pointer-events: none;
+  animation: jh-out 0.8s ease-in 5.6s forwards;
+}
+
+.jh-boot div {
+  display: flex;
+  gap: 10px;
+  opacity: 0;
+  animation: jh-row 0.3s ease-out forwards;
+}
+
+.jh-boot span {
+  min-width: 118px;
+}
+
+.jh-boot b {
+  font-weight: 600;
+}
+
+.jh-boot b.ok {
+  color: #5ee7a3;
+}
+
+.jh-boot b.warn {
+  color: #ffc46b;
+}
+
+@keyframes jh-row {
+  from {
+    opacity: 0;
+    transform: translateX(-6px);
+  }
+  to {
+    opacity: 1;
+  }
+}
+
+@keyframes jh-out {
+  to {
+    opacity: 0;
+  }
+}
+
+@media (max-width: 1180px) {
+  .jh-side-right {
+    display: none;
+  }
+}
+
+@media (max-width: 760px) {
+  .jh,
+  .jh-boot,
+  .jh-corners {
+    display: none;
+  }
+  .jh-ringtext text {
+    font-size: 5px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .jh-ringtext,
+  .jh-label i {
+    animation: none;
+  }
+  .jarvis-main .jv-orb,
+  .jh,
+  .jv-hex {
+    transform: none;
+  }
+}
+
+/* HUD: boční sloupce bez vodorovného posuvníku (paralaxa panelů), tmavší a rozmazanější pozadí */
+.jarvis-cards,
+.jarvis-log {
+  overflow-x: hidden;
+}
+
+.jarvis {
+  backdrop-filter: blur(16px) saturate(0.85) brightness(0.62);
+  -webkit-backdrop-filter: blur(16px) saturate(0.85) brightness(0.62);
+}

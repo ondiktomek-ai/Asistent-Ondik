@@ -483,6 +483,21 @@ export default function App() {
     return () => clearInterval(t);
   }, [serverOnline]);
 
+  // živé údaje pro Jarvisův HUD
+  const jarvisTelemetry = useMemo(() => {
+    const w = newsroom.weather;
+    const dnes = new Date().toLocaleDateString('sv-SE');
+    const dalsi = events.find((e) => !e.allDay && e.start.slice(0, 10) === dnes && Date.parse(e.end) > Date.now());
+    return {
+      pocasi: w ? { temp: w.current.temp, text: w.current.text, icon: w.current.icon, min: w.daily[0]?.min, max: w.daily[0]?.max } : null,
+      kasa: kasa?.ucty?.length ? { zustatek: kasa.ucty[0].zustatek, alert: kasaAlerts[0]?.text ?? null } : null,
+      kalendar: { propojeny: !!status?.google?.connected, dalsi: dalsi ? `${dalsi.start.slice(11, 16)} · ${dalsi.summary}` : null },
+      posta: posta ? { mega: posta.mega ?? 0, odpovedi: posta.odpovedi ?? 0 } : null,
+      trh: (trh?.tituly ?? []).map((x) => ({ nazev: x.nazev, zmena: x.zmenaDen })),
+      system: bitAlerts.length ? { ok: false, text: bitAlerts[0].text } : { ok: true, text: 'vše běží' },
+    };
+  }, [newsroom.weather, events, kasa, kasaAlerts, status?.google?.connected, posta, trh, bitAlerts]);
+
   // co můžou roboti v městečku říct se skutečnými daty (po kliknutí nebo v rozhovoru)
   const robotTopics = useMemo(() => {
     const t: Record<string, string[]> = {};
@@ -789,7 +804,7 @@ export default function App() {
       {serverOnline && <Hledani open={hledaniOpen} onClose={() => setHledaniOpen(false)} onPick={openNalez} onCommand={sendCommand} />}
       {jarvisOpen && (
         <Suspense fallback={<div className="lazy-loading">Jarvis se probouzí…</div>}>
-          <JarvisOverlay auto={jarvisAuto} serverOnline={serverOnline} onClose={() => setJarvisOpen(false)} onPhase={onJarvisPhase} onOpenResearch={openResearch} />
+          <JarvisOverlay auto={jarvisAuto} serverOnline={serverOnline} onClose={() => setJarvisOpen(false)} onPhase={onJarvisPhase} onOpenResearch={openResearch} telemetry={jarvisTelemetry} />
         </Suspense>
       )}
     </div>
