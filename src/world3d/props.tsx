@@ -610,3 +610,96 @@ export function Popcorn({ p }: { p: V3 }) {
     </G>
   );
 }
+
+// ---------------------------------------------------------------- archiv (Archivář)
+
+const BINDER_COLORS = ['#3d6fb8', '#c0463f', '#3f8f5a', '#d9a23a', '#6b5aa8', '#2f8f95', '#8a5a3c'];
+
+/** Kovový regál se šanony (hřbety se štítky) a krabicemi na horní polici. */
+export function BinderShelf({ p, r = 0, w = 1.6, h = 2.0, seed = 1 }: { p: V3; r?: number; w?: number; h?: number; seed?: number }) {
+  let s = seed;
+  const rnd = () => ((s = (s * 9301 + 49297) % 233280) / 233280);
+  const shelves = 4;
+  const step = h / shelves;
+  const items: ReactNode[] = [];
+  for (let k = 0; k < shelves; k++) {
+    const y = 0.05 + k * step;
+    if (k === shelves - 1) {
+      // nahoře archivní krabice
+      let x = -w / 2 + 0.05;
+      let i = 0;
+      while (x < w / 2 - 0.4) {
+        const bw = 0.34 + rnd() * 0.08;
+        items.push(<B key={`box-${i}`} p={[x + bw / 2, y + 0.15, 0.0]} s={[bw - 0.02, 0.3, 0.32]} c={i % 2 ? '#c29766' : '#b58b5c'} />);
+        items.push(<B key={`lab-${i}`} p={[x + bw / 2, y + 0.17, 0.165]} s={[0.14, 0.08, 0.01]} c="#f4ecd8" />);
+        x += bw;
+        i++;
+      }
+      continue;
+    }
+    let x = -w / 2 + 0.05;
+    let i = 0;
+    while (x < w / 2 - 0.1) {
+      const t = 0.075 + rnd() * 0.02;
+      const bh = step * 0.78;
+      const c = BINDER_COLORS[Math.floor(rnd() * BINDER_COLORS.length)];
+      items.push(<B key={`${k}-${i}`} p={[x + t / 2, y + bh / 2, 0.02]} s={[t - 0.008, bh, 0.28]} c={c} />);
+      // štítek a kroužek na hřbetu šanonu
+      items.push(<B key={`${k}-${i}-l`} p={[x + t / 2, y + bh * 0.62, 0.165]} s={[t * 0.6, bh * 0.32, 0.01]} c="#f4ecd8" />);
+      items.push(<B key={`${k}-${i}-o`} p={[x + t / 2, y + bh * 0.25, 0.165]} s={[t * 0.4, t * 0.4, 0.01]} c="#2c3140" />);
+      x += t + (rnd() < 0.1 ? 0.1 : 0);
+      i++;
+    }
+  }
+  return (
+    <G p={p} r={r}>
+      {[-1, 1].map((sx) => [-1, 1].map((sz) => <B key={`${sx}${sz}`} p={[sx * (w / 2 - 0.02), h / 2, sz * 0.15 - 0.02]} s={[0.04, h, 0.04]} c={METAL} />))}
+      {Array.from({ length: shelves }, (_, k) => (
+        <B key={k} p={[0, 0.03 + k * step, -0.02]} s={[w, 0.03, 0.36]} c="#9aa3b5" />
+      ))}
+      <B p={[0, h, -0.02]} s={[w, 0.03, 0.36]} c="#9aa3b5" />
+      {items}
+    </G>
+  );
+}
+
+/** Stůl s rozloženými papíry, razítkem a stohem šanonů. */
+export function PaperPile({ p, r = 0 }: { p: V3; r?: number }) {
+  return (
+    <G p={p} r={r}>
+      {[0, 1, 2, 3].map((i) => (
+        <B key={i} p={[0, 0.012 + i * 0.012, 0]} s={[0.3, 0.01, 0.4]} c={i % 2 ? '#ffffff' : '#f1ede2'} />
+      ))}
+      <B p={[0.05, 0.06, 0.05]} s={[0.22, 0.004, 0.02]} c="#56607a" />
+      <B p={[0.05, 0.06, 0.0]} s={[0.18, 0.004, 0.02]} c="#56607a" />
+    </G>
+  );
+}
+
+/** Razítko (rukojeť a polštářek). */
+export function Stamp({ p }: { p: V3 }) {
+  return (
+    <G p={p}>
+      <B p={[0, 0.01, 0]} s={[0.16, 0.02, 0.11]} c="#3b4458" />
+      <C p={[0.2, 0.03, 0]} r={0.035} h={0.06} c="#c0463f" seg={10} />
+      <S p={[0.2, 0.09, 0]} r={0.035} c="#7a5638" />
+    </G>
+  );
+}
+
+/** Pojízdné schůdky k regálům. */
+export function StepLadder({ p, r = 0 }: { p: V3; r?: number }) {
+  return (
+    <G p={p} r={r}>
+      {[0, 1, 2].map((i) => (
+        <B key={i} p={[0, 0.18 + i * 0.22, 0.12 - i * 0.1]} s={[0.46, 0.04, 0.18]} c={WOOD} />
+      ))}
+      {[-1, 1].map((sx) => (
+        <mesh key={sx} position={[sx * 0.23, 0.36, 0.02]} rotation={[0.35, 0, 0]} castShadow>
+          <boxGeometry args={[0.04, 0.78, 0.05]} />
+          <meshStandardMaterial color={WOOD_DARK} roughness={0.8} />
+        </mesh>
+      ))}
+    </G>
+  );
+}

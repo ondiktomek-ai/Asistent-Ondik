@@ -8,9 +8,10 @@ export const VACANT_ID = 'vacant';
 export const TOWN_HALL_ID = 'ondik';
 
 /** Pořadí boxů po kruhu. `null` = volný box pro budoucího agenta. */
-export const RING: (string | null)[] = ['echo', 'postak', 'chronos', 'lexa', 'kasa', 'bit', 'klik'];
+export const RING: (string | null)[] = ['echo', 'postak', 'chronos', 'lexa', 'kasa', 'bit', 'klik', 'archivar'];
 
-export const RING_RADIUS = 11.5;
+/** S osmi boxy je kruh o kus větší, ať mezi boxy zůstane místo na stánky a lampy. */
+export const RING_RADIUS = 12.6;
 export const BOX = { w: 6, d: 5, h: 2.4 };
 export const TOWN_HALL_RADIUS = 4.2;
 

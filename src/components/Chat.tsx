@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactElement } from 'react';
-import { ApiError, clearHistory, fetchHistory, launch, sendMessage, setToken, type ChatAttachment, type ChatMessage, type ServerStatus } from '../api';
+import { ApiError, clearHistory, fetchHistory, launch, otevritDokument, sendMessage, setToken, type ChatAttachment, type ChatMessage, type ServerStatus } from '../api';
 import type { AgentDef } from '../world/types';
 
 interface ChatProps {
@@ -74,6 +74,7 @@ const CHAT_HINTS: Record<string, string> = {
   bit: 'Zeptej se „Běží všechno?“, nebo mi řekni nápad, co v městečku vylepšit – zapíšu si ho.',
   lexa: 'Zadej mi rešerši – třeba „Porovnej tepelná čerpadla do rodinného domu“ nebo „Kam na výlet s dětmi v okolí Lipníku? Udělej z toho plakátek“.',
   klik: 'Řekni, co otevřít – třeba „Pusť lofi na YouTube“, „Najdi na Spotify Kabát“ nebo „Vygoogli recept na svíčkovou“. Dlaždice najdeš v záložce Spouštěč.',
+  archivar: 'Zeptej se na dokument – třeba „Najdi mi nájemní smlouvu“, „Jaké faktury mám z letoška?“ nebo „Shrň mi pojistku na auto“. Složky nastavíš v záložce Dokumenty.',
   echo: 'Zeptej se na zprávy nebo počasí. Třeba „Co je nového v regionu?“ nebo „Bude zítra v Lipníku pršet?“',
 };
 
@@ -228,8 +229,15 @@ export function Chat({ agent, status, onStatusChange, onBusyChange, onActivity, 
           <div key={i} className={`msg msg-${m.role}`}>
             {m.role === 'assistant' ? <RichText text={m.text} /> : m.text}
             {m.attachments?.map((a) => (
-              <button key={a.id} className={`chat-attachment${a.kind === 'link' ? ' link' : ''}`} onClick={() => (a.kind === 'link' ? launch(a.url) : onOpenAttachment?.(a))}>
-                {a.kind === 'link' ? '▶' : '📜'} {a.title}
+              <button
+                key={a.id}
+                className={`chat-attachment${a.kind === 'link' ? ' link' : ''}`}
+                title={a.kind === 'dokument' ? 'Otevřít dokument' : undefined}
+                onClick={() =>
+                  a.kind === 'link' ? launch(a.url) : a.kind === 'dokument' ? void otevritDokument(a.id, a.title).catch((e: unknown) => setError(e instanceof Error ? e.message : 'Dokument se nepodařilo otevřít.')) : onOpenAttachment?.(a)
+                }
+              >
+                {a.kind === 'link' ? '▶' : a.kind === 'dokument' ? '📄' : '📜'} {a.title}
               </button>
             ))}
           </div>

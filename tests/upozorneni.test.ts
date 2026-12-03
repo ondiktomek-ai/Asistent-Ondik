@@ -35,7 +35,7 @@ before(async () => {
   mock.method(console, 'log', () => {});
   mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-12-02T10:00:00+01:00') });
   // problémy městečka (Bit) do telefonu neposílat – v testu by hlásil chybějící API klíč apod.
-  await up.nastavit({ kategorie: { posta: true, faktury: true, kalendar: true, mesto: false } });
+  await up.nastavit({ kategorie: { posta: true, faktury: true, kalendar: true, mesto: false, platby: true } });
 });
 after(() => mock.reset());
 beforeEach(() => {

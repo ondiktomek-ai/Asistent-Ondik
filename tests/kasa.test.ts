@@ -44,7 +44,7 @@ describe('zůstatky a měsíční součty', () => {
     await assert.rejects(kasa.addPohyb({ ucet: 'osobni', typ: 'prijem', castka: 5, datum: '1. 1. 2026' }), /RRRR-MM-DD/);
   });
 
-  test('měsíční součty desetinných částek jsou zaokrouhlené', { todo: 'mesic.prijmy/vydaje se nezaokrouhlují (0,1 + 0,2 = 0,30000000000000004); zůstatek ano' }, async () => {
+  test('měsíční součty desetinných částek jsou zaokrouhlené', async () => {
     await kasa.addPohyb({ ucet: 'osobni', typ: 'prijem', castka: 0.1 });
     await kasa.addPohyb({ ucet: 'osobni', typ: 'prijem', castka: 0.2 });
     assert.equal((await ucet('osobni')).mesic.prijmy, 0.3);

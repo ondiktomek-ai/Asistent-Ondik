@@ -15,6 +15,7 @@ const TeamPanel = named(() => import('./TeamPanel'), 'TeamPanel');
 const KlikPanel = named(() => import('./KlikPanel'), 'KlikPanel');
 const KasaPanel = named(() => import('./KasaPanel'), 'KasaPanel');
 const PostakPanel = named(() => import('./PostakPanel'), 'PostakPanel');
+const ArchivarPanel = named(() => import('./ArchivarPanel'), 'ArchivarPanel');
 import type { ChatAttachment, KasaState, Zprava } from '../api';
 
 /** Agenti s druhou záložkou vedle chatu. */
@@ -27,6 +28,7 @@ const SIDE_TABS: Record<string, { id: string; label: string }> = {
   lexa: { id: 'plakatky', label: '📚 Plakátky' },
   kasa: { id: 'kasa', label: '💰 Kasa' },
   postak: { id: 'posta', label: '✉️ Pošta' },
+  archivar: { id: 'dokumenty', label: '🗂️ Dokumenty' },
 };
 
 /** Agenti, u kterých se panel otevře rovnou jejich nástrojem (ne chatem). */
@@ -264,6 +266,8 @@ export function AgentPanel({
                     onChange={onPostaChange}
                     otevrit={skok?.zprava ? { zprava: skok.zprava, n: skok.n } : null}
                   />
+                ) : agent.id === 'archivar' ? (
+                  <ArchivarPanel serverOnline={serverOnline} />
                 ) : agent.id === 'lexa' ? (
                   <ResearchList serverOnline={serverOnline} onOpen={onOpenResearch} refreshKey={researchRefresh} />
                 ) : agent.id === 'bit' ? (

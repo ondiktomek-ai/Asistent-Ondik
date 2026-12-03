@@ -285,7 +285,7 @@ function view(d: KasaData): KasaView {
   const month = dnes.slice(0, 7);
   const ucty = (Object.keys(UCTY) as Ucet[]).map((id) => {
     const own = d.pohyby.filter((p) => p.ucet === id);
-    const sum = (list: Pohyb[], typ: Pohyb['typ']) => list.filter((p) => p.typ === typ).reduce((s, p) => s + p.castka, 0);
+    const sum = (list: Pohyb[], typ: Pohyb['typ']) => list.filter((p) => p.typ === typ).reduce((s, p) => Math.round((s + p.castka) * 100) / 100, 0);
     const inMonth = own.filter((p) => p.datum.startsWith(month) && !p.uprava);
     return {
       id,

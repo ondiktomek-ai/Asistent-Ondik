@@ -41,6 +41,7 @@ import {
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
 import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
+import { hledat as hledatDokumenty, nastavitSlozky, preindexovat, soubor as souborDokumentu, startArchivar, stav as archivStav } from './archivar.ts';
 import { nastavit as nastavitUpozorneni, precist as precistUpozorneni, provestAkci, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
 import { nastavitBota, odpojitBota, telegramStav } from './telegram.ts';
 import { getTrh } from './trh.ts';
@@ -357,6 +358,42 @@ async function handleKasa(req: IncomingMessage, res: ServerResponse, url: URL) {
   return json(res, 405, { error: 'Tohle tu nejde.' });
 }
 
+/** Archivář: /api/archiv… (chyby převádí volající na 400 s textem pro uživatele). */
+async function handleArchiv(req: IncomingMessage, res: ServerResponse, url: URL) {
+  const p = url.pathname;
+  const m = req.method ?? 'GET';
+  const q = url.searchParams;
+  if (p === '/api/archiv' && m === 'GET') return json(res, 200, { ...(await archivStav()), mistni: isLocal(req) });
+  if (p === '/api/archiv/dokumenty' && m === 'GET') {
+    return json(res, 200, await hledatDokumenty({ hledat: q.get('hledat') ?? undefined, druh: q.get('druh') ?? undefined, typ: q.get('typ') ?? undefined, pocet: Number(q.get('pocet') ?? 60) }));
+  }
+  // výběr složek jen přímo na počítači – z telefonu se nedá nasměrovat jinam na disk
+  if (p === '/api/archiv/slozky' && m === 'POST') {
+    if (!isLocal(req)) throw new Error('Složky vyber přímo na počítači, kde městečko běží (ne z telefonu).');
+    const b = (await readBody(req)) as { slozky?: unknown };
+    return json(res, 200, await nastavitSlozky(b.slozky));
+  }
+  if (p === '/api/archiv/indexovat' && m === 'POST') {
+    const r = await preindexovat();
+    return json(res, 200, { pocet: r.dokumenty.length, chyby: r.chyby });
+  }
+  const f = p.match(/^\/api\/archiv\/dokument\/([a-f0-9]{10})$/);
+  if (f && m === 'GET') {
+    const d = await souborDokumentu(f[1]);
+    // PDF a obrázky se ukážou v prohlížeči, ostatní se stáhnou
+    const inline = q.get('zobrazit') === '1' && /^(application\/pdf|image\/(jpeg|png))$/.test(d.typ);
+    res.writeHead(200, {
+      'Content-Type': d.typ,
+      'Content-Length': d.data.length,
+      'Content-Disposition': `${inline ? 'inline' : 'attachment'}; filename*=UTF-8''${encodeURIComponent(d.nazev)}`,
+      'X-Content-Type-Options': 'nosniff',
+      'Cache-Control': 'no-store',
+    });
+    return res.end(d.data);
+  }
+  return json(res, 404, { error: 'Neznámá adresa.' });
+}
+
 async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (url.pathname === '/api/status') {
     return json(res, 200, {
@@ -576,6 +613,15 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (url.pathname.startsWith('/api/kasa')) {
     try {
       return await handleKasa(req, res, url);
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+
+  // --- Archivář: dokumenty ---
+  if (url.pathname.startsWith('/api/archiv')) {
+    try {
+      return await handleArchiv(req, res, url);
     } catch (err) {
       return json(res, 400, { error: errorMessage(err) });
     }
@@ -861,6 +907,7 @@ server.listen(PORT, HOST, () => {
   startMaintenance();
   startZalohy();
   startUpozorneni();
+  startArchivar();
   console.log(`🏙️  OndiVerse běží na http://${HOST === '0.0.0.0' ? 'localhost' : HOST}:${PORT}${restartSupported() ? ' (spouštěč ho po pádu služeb sám restartuje)' : ''}`);
   if (!apiKeyConfigured()) console.warn('⚠️  Chybí ANTHROPIC_API_KEY – doplň ho do souboru .env (viz .env.example).');
   if (!PASSWORD) console.log('ℹ️  Bez OFFICE_PASSWORD je městečko dostupné jen z tohoto počítače. Pro přístup z telefonu nastav heslo.');
