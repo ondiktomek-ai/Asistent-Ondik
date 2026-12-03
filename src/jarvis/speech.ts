@@ -8,19 +8,19 @@ const SETTINGS_KEY = 'jarvis-hlas';
 export interface VoiceSettings {
   voiceURI: string | null;
   rate: number;
-  /** Jarvise jde přerušit hlasem („skočit mu do řeči“) */
-  bargeIn: boolean;
+  /**
+   * Jarvise jde přerušit hlasem („skočit mu do řeči“). Ve výchozím stavu vypnuté: s reproduktory
+   * mikrofon slyší i Jarvise a ten by pak bral svoje vlastní věty jako tvoje (se sluchátky to jde zapnout).
+   */
+  prerusovani: boolean;
 }
-
-/** Na telefonu se poslech a řeč najednou často perou – tam je přerušování hlasem ve výchozím stavu vypnuté. */
-const touchDevice = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export function loadSettings(): VoiceSettings {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<VoiceSettings>;
-    return { voiceURI: s.voiceURI ?? null, rate: typeof s.rate === 'number' ? s.rate : 1.05, bargeIn: typeof s.bargeIn === 'boolean' ? s.bargeIn : !touchDevice() };
+    return { voiceURI: s.voiceURI ?? null, rate: typeof s.rate === 'number' ? s.rate : 1.05, prerusovani: s.prerusovani === true };
   } catch {
-    return { voiceURI: null, rate: 1.05, bargeIn: !touchDevice() };
+    return { voiceURI: null, rate: 1.05, prerusovani: false };
   }
 }
 
@@ -462,10 +462,22 @@ const slova = (s: string) =>
 export function isUserSpeech(heard: string, jarvisSays: string): boolean {
   const w = slova(heard);
   if (!w.length) return false;
-  if (w.length === 1) return /^(stop|stuj|dost|pockej|pockat|ticho|jarvis|jarvisi|moment)$/.test(w[0]);
+  if (w.length <= 2) return w.length === 1 && /^(stop|stuj|dost|pockej|pockat|ticho|jarvis|jarvisi|moment)$/.test(w[0]);
   const said = new Set(slova(jarvisSays));
   const shoda = w.filter((x) => said.has(x)).length / w.length;
-  return shoda < 0.5;
+  return shoda < 0.35;
+}
+
+/**
+ * Je to, co mikrofon „slyšel“, jen ozvěna Jarvisových posledních slov z reproduktorů?
+ * (Rozpoznávání ji přepíše s chybami – „Bitem“ → „bytem“ – proto se porovnávají slova, ne celé věty.)
+ * Krátké odpovědi („ano“, „hotovo“) se za ozvěnu nepovažují.
+ */
+export function jeOzvena(heard: string, jarvisSaid: string): boolean {
+  const w = slova(heard).filter((x) => x.length > 1);
+  if (w.length < 3) return false;
+  const said = new Set(slova(jarvisSaid));
+  return w.filter((x) => said.has(x)).length / w.length >= 0.6;
 }
 
 // ---------------------------------------------------------------- zvukové efekty

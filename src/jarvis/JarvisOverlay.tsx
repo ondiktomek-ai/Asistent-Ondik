@@ -4,7 +4,7 @@ import { JarvisOrb, type OrbState } from './JarvisOrb';
 import { BriefingStage } from './BriefingStage';
 import { canAutoplay, loadAutopilot, saveAutopilot, type AutopilotSettings } from './autopilot';
 import { IntroMusic, deleteIntro, fetchIntroInfo, loadIntroSettings, saveIntroSettings, uploadIntro, type IntroInfo, type IntroSettings } from './intro';
-import { MIC_DENIED, Speaker, chime, czechVoices, isNatural, isUserSpeech, listen, loadSettings, loadVoices, localFallback, micPermission, micUnavailableReason, pickVoice, saveSettings, speakable, ttsSupported, type VoiceSettings } from './speech';
+import { MIC_DENIED, Speaker, chime, czechVoices, isNatural, isUserSpeech, jeOzvena, listen, loadSettings, loadVoices, localFallback, micPermission, micUnavailableReason, pickVoice, saveSettings, speakable, ttsSupported, type VoiceSettings } from './speech';
 
 export type JarvisPhase = 'tap' | 'preparing' | 'speaking' | 'listening' | 'thinking' | 'idle' | 'error';
 
@@ -139,6 +139,14 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   const briefingRef = useRef<Briefing | null>(null);
   /** co Jarvis právě říká (aby se jeho vlastní hlas z reproduktorů nebral jako skočení do řeči) */
   const speechText = useRef('');
+  /** co Jarvis řekl za poslední ~2 minuty – ozvěnu z reproduktorů pak nebere jako otázku */
+  const recentSpeech = useRef<{ text: string; at: number }[]>([]);
+  const pamatovat = (text: string) => {
+    speechText.current = text;
+    const now = Date.now();
+    recentSpeech.current = [...recentSpeech.current.filter((r) => now - r.at < 120_000 && r.text !== text), { text, at: now }].slice(-30);
+  };
+  const nedavnoRekl = () => recentSpeech.current.map((r) => r.text).join(' ');
   /** probíhá rozhovor – po odpovědi Jarvis znovu poslouchá, i když chvíli nikdo nemluví */
   const conversation = useRef(false);
   const silence = useRef(0);
@@ -197,6 +205,18 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         onFinal: (t) => {
           if (id !== run.current) return;
           setInterim('');
+          // mikrofon zachytil Jarvisův hlas z reproduktorů → není to otázka, poslouchat dál (jako ticho)
+          if (jeOzvena(t, nedavnoRekl())) {
+            console.info('[jarvis] ozvěna vlastního hlasu, ignoruji:', t);
+            if (silence.current < TICHO_KOL) {
+              silence.current++;
+              setTimeout(() => id === run.current && startListening(), 300);
+            } else {
+              conversation.current = false;
+              setPhase('idle');
+            }
+            return;
+          }
           void ask(t);
         },
         onNothing: (err) => {
@@ -235,7 +255,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         const bye = 'Rádo se stalo. Kdybyste mě potřeboval, stačí stisknout mezerník.';
         setSubtitle({ text: question, progress: 1, who: 'ty' });
         setPhase('speaking');
-        speechText.current = bye;
+        pamatovat(bye);
         await speaker.say(bye, (f) => id === run.current && setSubtitle({ text: bye, progress: f, who: 'jarvis' }));
         if (id === run.current) setPhase('idle');
         return;
@@ -264,7 +284,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         if (!chunk.trim()) return;
         speaking = speaker.say(chunk, (f) => {
           if (id !== run.current) return;
-          speechText.current = chunk;
+          pamatovat(chunk);
           if (phaseRef.current !== 'speaking') setPhase('speaking');
           setSubtitle({ text: speakable(chunk), progress: f, who: 'jarvis' });
         });
@@ -309,6 +329,9 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         flush(true);
         await speaking;
         if (id !== run.current) return;
+        // chvilka ticha: ať mikrofon nezachytí dozvuk posledních slov
+        await new Promise((r) => setTimeout(r, 800));
+        if (id !== run.current) return;
         setToolLabel(null);
         // rozhovor pokračuje: Jarvis zase poslouchá (když je ticho, přestane)
         if (!micReason && !micDeniedRef.current) startListening();
@@ -348,7 +371,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
           setTitleCard(null);
         }
         setSegIndex(i);
-        speechText.current = `${seg.text} ${seg.say}`;
+        pamatovat(`${seg.text} ${seg.say}`);
         setSubtitle({ text: seg.text, progress: 0, who: 'jarvis' });
         setPhase('speaking');
         if (music.playing) music.duck();
@@ -368,6 +391,8 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       // konec hlášení: hudba dozní, Jarvis poslouchá odpověď
       music.fadeOut(2500);
       setOnAir(false);
+      await new Promise((r) => setTimeout(r, 800));
+      if (id !== run.current) return;
       if (!micReason && !micDeniedRef.current) startListening();
       else setPhase('idle');
     },
@@ -420,7 +445,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   // ------------------------------------------------------------ skákání do řeči
   // Zatímco Jarvis mluví, potichu poslouchá. Když uživatel začne mluvit (a není to jen
   // Jarvisův hlas z reproduktorů), Jarvis zmlkne a poslouchá – rozpoznávání běží dál, slova se neztratí.
-  const bargeOn = settings.bargeIn && !micReason && !micDenied;
+  const bargeOn = settings.prerusovani && !micReason && !micDenied;
   useEffect(() => {
     if (phase !== 'speaking' || !bargeOn) return;
     let alive = true;
@@ -432,7 +457,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         {
           onInterim: (t) => {
             if (!barged) {
-              if (!alive || !isUserSpeech(t, speechText.current)) return;
+              if (!alive || !isUserSpeech(t, nedavnoRekl())) return;
               barged = true;
               // zmlknout, zrušit rozpracovanou odpověď, ale poslech nechat běžet
               run.current++;
@@ -680,8 +705,8 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
             <small className="jarvis-hint">Přirozené hlasy (⭐ Antonín, Vlasta) má prohlížeč Microsoft Edge – v něm se městečko otevírá samo.</small>
           )}
           <label className="jarvis-check">
-            <input type="checkbox" checked={settings.bargeIn} onChange={(e) => setSettings((s) => ({ ...s, bargeIn: e.target.checked }))} />
-            Jarvise jde přerušit hlasem (stačí začít mluvit)
+            <input type="checkbox" checked={settings.prerusovani} onChange={(e) => setSettings((s) => ({ ...s, prerusovani: e.target.checked }))} />
+            Jarvise jde přerušit hlasem – jen se sluchátky (s reproduktory by slyšel sám sebe)
           </label>
           <label>
             Rychlost {settings.rate.toFixed(2).replace('.', ',')}×

@@ -261,6 +261,16 @@ export async function provestAkci(a: string): Promise<string> {
     const r = await zapsatPlatbu(id, { termin });
     return `✓ ${r.platba.nazev} −${czk(r.platba.castka)} je zapsaná jako výdaj (${UCTY[r.platba.ucet].toLowerCase()} účet).`;
   }
+  if (cmd === 'dilna') {
+    const { spustitNavrh } = await import('./dilna.ts');
+    await spustitNavrh(id);
+    return '🛠️ Claude Code se pustil do práce. Až bude hotovo, dám vědět – nasadíš to v Bitově dílně.';
+  }
+  if (cmd === 'dilnazahodit') {
+    const { zahodit } = await import('./dilna.ts');
+    await zahodit(id);
+    return '🗑️ Návrh je zahozený.';
+  }
   if (cmd === 'precteno') {
     await oznacitPrectene(a.slice('precteno:'.length));
     return '✓ Označeno jako přečtené.';

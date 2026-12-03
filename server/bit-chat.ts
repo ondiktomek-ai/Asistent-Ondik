@@ -4,7 +4,7 @@ import { AGENTS } from '../src/world/agents.ts';
 import { addIdea, getReport, listIdeas, updateIdea, type CheckState } from './bit.ts';
 import { nowText } from './config.ts';
 import { spendText } from './usage.ts';
-import { dilnaText, zadat } from './dilna.ts';
+import { dilnaText, navrhnout, zadat } from './dilna.ts';
 
 /** Nástroje, které smí Bit použít jen v přímém rozhovoru s uživatelem (ne na pokyn jiného agenta). */
 export const JEN_OD_UZIVATELE = new Set(['zadat_dilne']);
@@ -28,10 +28,17 @@ Tvoje práce:
    - Než zadáš, ukaž uživateli zadání a zeptej se „Mám to zadat?“ – úkol stojí zhruba 1–5 $. Bez dotazu zadej jen tehdy, když to uživatel výslovně řekl („zadej to“, „pusť se do toho“).
    - Velké přestavby (nový agent, nový vzhled, nové služby a knihovny) do dílny nepatří – doporuč, ať to uživatel probere s Claude Code přímo.
    - Stav dílny máš v podkladech; na průběh se uživatel dívá v záložce 🛠️ Dílna.
+   - Když ti úkol předává kolega (Ondik nebo Jarvis – uživatel mluví s nimi), nástroj zadat_dilne nemáš. Použij navrhnout_dilne: úkol se připraví jako návrh a uživatel ho jedním klepnutím „▶️ Spustit“ potvrdí v Telegramu, v 🔔 nebo v dílně. Kolegovi řekni, ať uživateli vyřídí, že návrh čeká na jeho klepnutí.
 - Nikdy si nevymýšlej stav systému – vždy se podívej (system_status) nebo vycházej z podkladů.
 - Piš krátce, uživatel tě často čte na telefonu. Odrážky začínající „- “, bez nadpisů a tabulek.`;
 
 export const BIT_TOOLS: Anthropic.Beta.BetaTool[] = [
+  {
+    name: 'navrhnout_dilne',
+    description:
+      'Připraví úkol do dílny jako NÁVRH (když úkol předává kolega). Nic se nespustí, dokud ho uživatel nepotvrdí klepnutím „▶️ Spustit“ v Telegramu, v 🔔 nebo v záložce 🛠️ Dílna.',
+    input_schema: { type: 'object', properties: { zadani: { type: 'string', description: 'Česky, konkrétně: co a kde změnit, jak poznat hotovo.' } }, required: ['zadani'], additionalProperties: false },
+  },
   {
     name: 'zadat_dilne',
     description:
@@ -91,6 +98,7 @@ export const BIT_TOOL_LABELS: Record<string, string> = {
   add_idea: '✍️ Zapisuji nápad…',
   update_idea: '✏️ Upravuji nápad…',
   zadat_dilne: '🛠️ Předávám úkol do dílny…',
+  navrhnout_dilne: '🛠️ Připravuji návrh do dílny…',
 };
 
 const STATE_WORD: Record<CheckState, string> = { ok: 'OK', warn: 'POZOR', error: 'CHYBA', info: 'info' };
@@ -98,6 +106,10 @@ const opt = (v: unknown) => (typeof v === 'string' && v.trim() ? v : undefined);
 
 export async function runBitTool(name: string, input: Record<string, unknown>): Promise<string> {
   switch (name) {
+    case 'navrhnout_dilne': {
+      const u = await navrhnout(String(input.zadani ?? ''));
+      return JSON.stringify({ navrh: true, id: u.id, pozn: 'Návrh čeká na potvrzení uživatelem – klepnutí „▶️ Spustit“ v Telegramu, v 🔔 nebo v záložce 🛠️ Dílna u Bita.' });
+    }
     case 'zadat_dilne': {
       const u = await zadat(String(input.zadani ?? ''));
       return JSON.stringify({ zadano: true, id: u.id, pozn: 'Claude Code pracuje na pozadí (obvykle 3–15 minut). Výsledek přijde do 🔔 a do záložky 🛠️ Dílna, kde ho uživatel zkontroluje a nasadí.' });

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react';
-import { dilnaDiff, dilnaNasadit, dilnaOpravit, dilnaZadat, dilnaZahodit, fetchDilna, type DilnaStav, type DilnaUkol, type DilnaUkolStav } from '../api';
+import { dilnaDiff, dilnaNasadit, dilnaOpravit, dilnaSpustit, dilnaZadat, dilnaZahodit, fetchDilna, type DilnaStav, type DilnaUkol, type DilnaUkolStav } from '../api';
 
 const STAV: Record<DilnaUkolStav, { text: string; ikona: string; cls: string }> = {
+  navrh: { text: 'Návrh od Bita – čeká na tebe', ikona: '💡', cls: 'ok' },
   bezi: { text: 'Claude Code pracuje', ikona: '⚙️', cls: 'bezi' },
   kontrola: { text: 'Dílna kontroluje', ikona: '🧪', cls: 'bezi' },
   hotovo: { text: 'Hotovo – čeká na tebe', ikona: '✅', cls: 'ok' },
@@ -94,7 +95,17 @@ function UkolKarta({ u, onAkce, prace }: { u: DilnaUkol; onAkce: (fn: () => Prom
       )}
       {u.stav === 'nasazeno' && u.push && u.push !== 'ok' && <p className="dilna-chyba">{u.push}</p>}
 
-      {otevreny && !bezi && (
+      {u.stav === 'navrh' && (
+        <div className="dilna-akce">
+          <button type="button" className="primary" disabled={prace} onClick={() => onAkce(() => dilnaSpustit(u.id), 'Spustit tenhle úkol v dílně? Stojí zhruba 1–5 $.')}>
+            ▶️ Spustit
+          </button>
+          <button type="button" className="danger" disabled={prace} onClick={() => onAkce(() => dilnaZahodit(u.id))}>
+            🗑️ Zahodit
+          </button>
+        </div>
+      )}
+      {otevreny && !bezi && u.stav !== 'navrh' && (
         <div className="dilna-akce">
           {u.soubory.length > 0 && (
             <button

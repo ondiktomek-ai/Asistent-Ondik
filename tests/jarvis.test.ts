@@ -6,7 +6,7 @@ import { describe, test } from 'node:test';
 import { pripravitTest } from './pomocnik.ts';
 
 const DATA = pripravitTest('jarvis');
-const { ctiCesky, isUserSpeech, chunks } = await import('../src/jarvis/speech.ts');
+const { ctiCesky, isUserSpeech, chunks, jeOzvena } = await import('../src/jarvis/speech.ts');
 
 describe('výslovnost (ctiCesky)', () => {
   test('koruny, procenta a stupně slovy ve správném tvaru', () => {
@@ -45,6 +45,22 @@ describe('skočení do řeči (isUserSpeech)', () => {
     assert.equal(isUserSpeech('Počkej!', jarvis), true);
     assert.equal(isUserSpeech('kalendář', jarvis), false);
     assert.equal(isUserSpeech('', jarvis), false);
+  });
+});
+
+describe('ozvěna z reproduktorů (jeOzvena)', () => {
+  // skutečný případ: Jarvis slyšel sám sebe a „Bitem“ rozpoznal jako „bytem“
+  const jarvis = 'Znovu jsem to s Bitem ověřil, pane, a přístup ke Claude Code zatím opravdu nemá. Může jen hlídat stav městečka a zapisovat nápady.';
+
+  test('vlastní věta s chybami rozpoznávání je ozvěna', () => {
+    assert.equal(jeOzvena('Znovu jsem to s bytem ověřil, pane a přístup ke klotkům zatím opravdu nemám.', jarvis), true);
+    assert.equal(jeOzvena('Mikrofon zase zachytil moje slova pane.', 'Mikrofon zase zachytil moje slova, pane. Teď budu mlčet.'), true);
+  });
+
+  test('skutečná otázka ani krátká odpověď ozvěna nejsou', () => {
+    assert.equal(jeOzvena('Tak ať Bit zadá do dílny hlasovky do Telegramu', jarvis), false);
+    assert.equal(jeOzvena('Hotovo.', 'Ztlumte mi prosím reproduktor. Hotovo.'), false);
+    assert.equal(jeOzvena('ano', jarvis), false);
   });
 });
 

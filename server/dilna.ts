@@ -33,7 +33,7 @@ const LIMIT_MIN = Number(process.env.DILNA_LIMIT_MIN) || 30;
 const MAX_KOL = 3;
 const MODEL = process.env.DILNA_MODEL || 'opus';
 
-export type UkolStav = 'bezi' | 'kontrola' | 'hotovo' | 'neproslo' | 'chyba' | 'nasazuje' | 'nasazeno' | 'zahozeno';
+export type UkolStav = 'navrh' | 'bezi' | 'kontrola' | 'hotovo' | 'neproslo' | 'chyba' | 'nasazuje' | 'nasazeno' | 'zahozeno';
 export interface Kontrola {
   nazev: string;
   ok: boolean;
@@ -364,29 +364,71 @@ export async function dilnaStav() {
   };
 }
 
-export async function zadat(zadani: string): Promise<Ukol> {
+function overitZadani(zadani: string): string {
   const text = zadani.trim();
   if (text.length < 10) throw new Error('Zadání je moc krátké – popiš, co se má změnit.');
   if (text.length > 4000) throw new Error('Zadání je moc dlouhé (nejvýš 4000 znaků).');
+  return text;
+}
+
+/** Připraví kopii městečka a pustí Claude Code. */
+async function rozjet(u: Ukol) {
   if (!claudeExe()) throw new Error('Claude Code není nainstalovaný.');
   if (!process.env.ANTHROPIC_API_KEY) throw new Error('Chybí ANTHROPIC_API_KEY v .env.');
   const s = await load();
-  if (s.ukoly.some((u) => PRACUJE.includes(u.stav))) throw new Error('Dílna už na jednom úkolu pracuje – počkej, až doběhne.');
+  if (s.ukoly.some((x) => x !== u && PRACUJE.includes(x.stav))) throw new Error('Dílna už na jednom úkolu pracuje – počkej, až doběhne.');
   if (!existsSync(path.join(REPO, '.git'))) throw new Error('Složka městečka není propojená s gitem.');
-
-  const id = randomUUID().slice(0, 6);
-  const vetev = `bit/${new Date().toISOString().slice(0, 10)}-${id}`;
-  const slozka = path.join(KOREN, id);
+  u.vetev = `bit/${new Date().toISOString().slice(0, 10)}-${u.id}`;
+  u.slozka = path.join(KOREN, u.id);
   mkdirSync(KOREN, { recursive: true });
-  await gitOk(['worktree', 'add', '-q', '-b', vetev, slozka, 'HEAD']);
+  await gitOk(['worktree', 'add', '-q', '-b', u.vetev, u.slozka, 'HEAD']);
   // knihovny se sdílí s hlavní složkou (instalace by trvala a nic nového se přidávat nesmí)
-  await symlink(path.join(REPO, 'node_modules'), path.join(slozka, 'node_modules'), 'junction');
+  await symlink(path.join(REPO, 'node_modules'), path.join(u.slozka, 'node_modules'), 'junction');
+  await zmenit(u, { stav: 'bezi', log: ['🛠️ Claude Code se pouští do práce'] });
+  void pracovat(u, `Úkol od uživatele:
 
-  const u: Ukol = { id, zadani: text, stav: 'bezi', vetev, slozka, vytvoreno: new Date().toISOString(), log: ['🛠️ Claude Code se pouští do práce'], kontroly: [], soubory: [], usd: 0, kola: 1 };
+${u.zadani}`);
+}
+
+const novyUkol = (zadani: string, stav: UkolStav): Ukol => ({ id: randomUUID().slice(0, 6), zadani, stav, vetev: '', slozka: '', vytvoreno: new Date().toISOString(), log: [], kontroly: [], soubory: [], usd: 0, kola: 1 });
+
+/** Úkol zadaný přímo uživatelem (chat s Bitem, panel) – hned se pracuje. */
+export async function zadat(zadani: string): Promise<Ukol> {
+  const text = overitZadani(zadani);
+  const s = await load();
+  if (s.ukoly.some((u) => PRACUJE.includes(u.stav))) throw new Error('Dílna už na jednom úkolu pracuje – počkej, až doběhne.');
+  const u = novyUkol(text, 'navrh');
+  s.ukoly = [u, ...s.ukoly].slice(0, 50);
+  try {
+    await rozjet(u);
+  } catch (err) {
+    s.ukoly = s.ukoly.filter((x) => x !== u);
+    await save();
+    throw err;
+  }
+  return u;
+}
+
+/**
+ * Návrh úkolu, který přišel nepřímo (Jarvis/Ondik předal Bitovi). Nic se nespustí, dokud uživatel
+ * neklepne „▶️ Spustit“ (Telegram, 🔔 nebo dílna) – klepnutí podvržený e-mail ani web neudělá.
+ */
+export async function navrhnout(zadani: string): Promise<Ukol> {
+  const text = overitZadani(zadani);
+  const s = await load();
+  if (s.ukoly.filter((u) => u.stav === 'navrh').length >= 5) throw new Error('V dílně už čeká 5 návrhů – nejdřív je potvrď nebo zahoď.');
+  const u = novyUkol(text, 'navrh');
   s.ukoly = [u, ...s.ukoly].slice(0, 50);
   await save();
   poZmene?.(u);
-  void pracovat(u, `Úkol od uživatele:\n\n${text}`);
+  return u;
+}
+
+/** Uživatel potvrdil návrh → pustit se do práce. */
+export async function spustitNavrh(id: string): Promise<Ukol> {
+  const u = await najit(id);
+  if (u.stav !== 'navrh') throw new Error(u.stav === 'zahozeno' ? 'Návrh už byl zahozený.' : 'Na tomhle úkolu se už pracuje.');
+  await rozjet(u);
   return u;
 }
 
@@ -430,6 +472,7 @@ async function uklidit(u: Ukol, smazatVetev: boolean) {
 export async function zahodit(id: string): Promise<Ukol> {
   const u = await najit(id);
   if (u.stav === 'nasazuje' || u.stav === 'nasazeno') throw new Error('Nasazený úkol se zahodit nedá.');
+  if (u.stav === 'zahozeno') return u;
   const bezel = PRACUJE.includes(u.stav);
   // nejdřív označit (od teď už úkol nic nepřepíše), pak zastavit a uklidit
   Object.assign(u, { stav: 'zahozeno', dokonceno: new Date().toISOString() });
@@ -506,6 +549,6 @@ export async function dilnaText(): Promise<string> {
   if (!s.pripraveno) return `Dílna není připravená: ${s.proc}`;
   const posledni = s.ukoly.slice(0, 5);
   if (!posledni.length) return 'V dílně zatím žádný úkol nebyl.';
-  const STAV: Record<UkolStav, string> = { bezi: 'pracuje se', kontrola: 'kontroluje se', hotovo: 'hotovo, čeká na nasazení', neproslo: 'kontrola neprošla', chyba: 'chyba', nasazuje: 'nasazuje se', nasazeno: 'nasazeno', zahozeno: 'zahozeno' };
+  const STAV: Record<UkolStav, string> = { navrh: 'návrh, čeká na potvrzení uživatelem', bezi: 'pracuje se', kontrola: 'kontroluje se', hotovo: 'hotovo, čeká na nasazení', neproslo: 'kontrola neprošla', chyba: 'chyba', nasazuje: 'nasazuje se', nasazeno: 'nasazeno', zahozeno: 'zahozeno' };
   return posledni.map((u) => `- [${u.id}] ${u.zadani.slice(0, 80)} · ${STAV[u.stav]} · ${u.usd.toFixed(2)} $${u.chyba ? ` · ${u.chyba.slice(0, 120)}` : ''}`).join('\n');
 }

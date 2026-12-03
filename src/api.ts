@@ -868,7 +868,7 @@ export async function otevritDokument(id: string, nazev: string): Promise<void> 
 
 // ---------------------------------------------------------------- 🛠️ Bitova dílna (Claude Code)
 
-export type DilnaUkolStav = 'bezi' | 'kontrola' | 'hotovo' | 'neproslo' | 'chyba' | 'nasazuje' | 'nasazeno' | 'zahozeno';
+export type DilnaUkolStav = 'navrh' | 'bezi' | 'kontrola' | 'hotovo' | 'neproslo' | 'chyba' | 'nasazuje' | 'nasazeno' | 'zahozeno';
 
 export interface DilnaUkol {
   id: string;
@@ -900,6 +900,7 @@ export const fetchDilna = () => request<DilnaStav>('/api/dilna');
 export const dilnaZadat = (zadani: string) => request<DilnaUkol>('/api/dilna', jsonInit('POST', { zadani }));
 export const dilnaOpravit = (id: string, pokyn?: string) => request<DilnaUkol>(`/api/dilna/${id}/opravit`, jsonInit('POST', { pokyn }));
 export const dilnaNasadit = (id: string) => request<{ ukol: DilnaUkol; restart: boolean }>(`/api/dilna/${id}/nasadit`, { method: 'POST' });
+export const dilnaSpustit = (id: string) => request<DilnaUkol>(`/api/dilna/${id}/spustit`, { method: 'POST' });
 export const dilnaZahodit = (id: string) => request<DilnaUkol>(`/api/dilna/${id}/zahodit`, { method: 'POST' });
 export async function dilnaDiff(id: string): Promise<string> {
   const res = await fetch(`/api/dilna/${id}/diff`, { headers: headers() });

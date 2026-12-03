@@ -153,7 +153,7 @@ export const COLLEAGUE_SKILLS: Record<string, string> = {
   postak: 'e-maily z Gmailu, Centra a školního Outlooku: přehled, hledání, čtení, příprava odpovědí ke kontrole (sám neodesílá), faktury z příloh pro Kasu',
   kasa: 'peníze k okamžitému použití (osobní a firemní účet): zůstatky, zápis příjmů a výdajů; vydané faktury, splatnosti a zákazníci',
   archivar: 'dokumenty ve složkách na počítači (PDF, Word, texty): najde smlouvy, faktury a další dokumenty podle názvu i obsahu, přečte je a shrne',
-  bit: 'technický stav městečka, upozornění, seznam nápadů na vylepšení, odhad útraty za Claude API',
+  bit: 'technický stav městečka, upozornění, seznam nápadů na vylepšení, odhad útraty za Claude API; opravy a menší vylepšení kódu městečka přes dílnu (Claude Code) – od kolegy je připraví jako návrh, který uživatel potvrdí klepnutím',
 };
 
 export const ASK_COLLEAGUE = 'ask_colleague';

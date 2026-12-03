@@ -40,7 +40,7 @@ import {
 } from './posta.ts';
 import { CENTRUM_DEFAULT, removeCentrum, saveCentrum } from './posta-imap.ts';
 import { startZalohy, zalohaStav, zalohovat } from './zaloha.ts';
-import { diff as dilnaDiff, dilnaStav, nasadit as dilnaNasadit, onDilnaZmena, opravit as dilnaOpravit, startDilna, zadat as dilnaZadat, zahodit as dilnaZahodit } from './dilna.ts';
+import { spustitNavrh as dilnaSpustit, diff as dilnaDiff, dilnaStav, nasadit as dilnaNasadit, onDilnaZmena, opravit as dilnaOpravit, startDilna, zadat as dilnaZadat, zahodit as dilnaZahodit } from './dilna.ts';
 import { blockedFor, networkAllowed, recordFailure, recordSuccess } from './pristup.ts';
 import { hledat as hledatDokumenty, nastavitSlozky, preindexovat, soubor as souborDokumentu, startArchivar, stav as archivStav } from './archivar.ts';
 import { nastavit as nastavitUpozorneni, oznamitHned, precist as precistUpozorneni, provestAkci, startUpozorneni, upozorneniStav, zkusebni as zkusebniUpozorneni } from './upozorneni.ts';
@@ -689,7 +689,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
       return json(res, 400, { error: errorMessage(err) });
     }
   }
-  const dilnaM = url.pathname.match(/^\/api\/dilna\/([a-z0-9]+)\/(opravit|nasadit|zahodit|diff)$/);
+  const dilnaM = url.pathname.match(/^\/api\/dilna\/([a-z0-9]+)\/(opravit|nasadit|zahodit|spustit|diff)$/);
   if (dilnaM) {
     try {
       const [, id, akce] = dilnaM;
@@ -703,6 +703,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
         return json(res, 200, await dilnaOpravit(id, typeof body.pokyn === 'string' ? body.pokyn : undefined));
       }
       if (akce === 'zahodit') return json(res, 200, await dilnaZahodit(id));
+      if (akce === 'spustit') return json(res, 200, await dilnaSpustit(id));
       return json(res, 200, await dilnaNasadit(id));
     } catch (err) {
       return json(res, 400, { error: errorMessage(err) });
@@ -950,6 +951,21 @@ server.listen(PORT, HOST, () => {
   void startDilna();
   // dílna dokončila úkol → upozornění (🔔 i Telegram)
   onDilnaZmena((u) => {
+    if (u.stav === 'navrh') {
+      void oznamitHned(`dilna:${u.id}:navrh`, {
+        kat: 'mesto',
+        ikona: '🛠️',
+        agent: 'bit',
+        text: `Bit navrhuje úkol pro dílnu (Claude Code, zhruba 1–5 $):
+„${u.zadani.slice(0, 400)}“
+Spustit?`,
+        tlacitka: [
+          { text: '▶️ Spustit', akce: `dilna:${u.id}` },
+          { text: '🗑️ Zahodit', akce: `dilnazahodit:${u.id}` },
+        ],
+      }).catch(() => {});
+      return;
+    }
     const text =
       u.stav === 'hotovo'
         ? `Dílna: hotovo, kontroly prošly – „${u.zadani.slice(0, 60)}“. Zkontroluj a nasaď v Bitově dílně.`
