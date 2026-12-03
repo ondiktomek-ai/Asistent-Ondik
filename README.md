@@ -129,6 +129,25 @@ v `src/world3d/town.ts`. Pro ladění: `?ladeni&rychlost=5` v adrese zrychlí č
   (zvýrazní se ta, o které právě mluví), časová osa programu. Mezi částmi přelétne nápis sekce,
   dole je titulková lišta a běžící pás se všemi zprávami.
 - **Vypnutí hlasem:** „vypni se“, „to je vše“, „dobrou noc“… – Jarvis se rozloučí a vrátí tě na městečko.
+  Jen „díky“ / „děkuju“ – Jarvis odpoví a přestane poslouchat, ale zůstane otevřený.
+- **Plynulý rozhovor:** po odpovědi Jarvis zase poslouchá a chvilku ticha přečká (dvě kola),
+  takže není potřeba pořád mačkat mezerník.
+- **Skákání do řeči:** když Jarvis mluví a ty začneš mluvit, zmlkne a poslouchá (slova se neztratí).
+  Svůj vlastní hlas z reproduktorů pozná a nebere ho jako přerušení. Vypíná se v ⚙
+  („Jarvise jde přerušit hlasem“); na telefonu je ve výchozím stavu vypnuté.
+- **Přirozený hlas:** neuronové hlasy (⭐ Antonín, Vlasta v Edge) mají v ⚙ hvězdičku. Když bez
+  internetu nefungují, Jarvis sám přepne na místní hlas. Částky, procenta, stupně a zkratky čte
+  slovy („33 740 Kč“ → „korun“, „−3 °C“ → „minus tři stupně“, „např.“ → „například“) a krátké
+  věty spojuje, takže mluví plynuleji.
+- **Ovládání městečka hlasem:** jednoduché věci Ondik/Jarvis udělá sám, bez předávání kolegům:
+  „zapiš výdaj 250 Kč za oběd“, „kolik mám na účtu?“, „jaká předplatná mi tento týden strhnou?“,
+  „přečti mi důležité maily“, „co mám zítra?“, „najdi nájemní smlouvu“, „najdi Štanderu“.
+  Po zápisu zopakuje částku, kategorii a účet, ať poznáš chybu z diktování.
+- **Ranní hlášení připravené dopředu:** šest minut před nastaveným časem si ho Jarvis napíše,
+  takže v sedm začne mluvit hned (a řekne čas, kdy mluví, ne kdy psal). Tlačítko ⚡ dělá vždy nové.
+- **Další části hlášení:** 🔁 platby a předplatná splatné do týdne, 📈 burza (ráno, nebo když se
+  titul pohne o víc než 3 % – s grafy na obrazovce), 🗂️ dokumenty z Archiváře, kterým podle
+  textu brzy končí platnost (pojištění, smlouvy, doklady; odhad z textu dokumentu).
 - **Úvodní hudba:** v nastavení Jarvise (⚙) nahraješ vlastní hudbu (MP3, M4A…, do 25 MB).
   Hraje hned po kliknutí, zatímco se hlášení připravuje (koule pulzuje do rytmu), a pak po celé
   hlášení – pod hlasem ztlumená, mezi částmi se zesílí jako znělka, na konci dozní. Soubor zůstává jen na tvém počítači (`data/jarvis-uvod.bin`).

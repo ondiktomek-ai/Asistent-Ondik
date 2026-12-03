@@ -53,7 +53,7 @@ import { getSpend } from './usage.ts';
 import { localVersion, startUpdateNow, updateStatus } from './update.ts';
 import { DATA_DIR, readJson, writeJson } from './store.ts';
 import { addTile, deleteTile, listTiles, openOnPc, resetTiles, safeUrl } from './klik.ts';
-import { createBriefing, voiceContext } from './jarvis.ts';
+import { getBriefing, prepareBriefing, voiceContext } from './jarvis.ts';
 import { activeTasks, addMemory, deleteMemory, listMemory, teamLog, type MemoryKind } from './team.ts';
 import { addIdea, deleteIdea, getReport, listIdeas, startMaintenance, updateIdea } from './bit.ts';
 import {
@@ -584,7 +584,13 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
   if (url.pathname === '/api/jarvis/briefing' && req.method === 'POST') {
     if (!apiKeyConfigured()) return json(res, 503, { error: 'Chybí ANTHROPIC_API_KEY v souboru .env.' });
     try {
-      return json(res, 200, await createBriefing());
+      const body = (await readBody(req).catch(() => ({}))) as { cerstve?: unknown; pripravit?: unknown; naCas?: unknown };
+      if (body.pripravit === true) {
+        // příprava běží na pozadí – prohlížeč nemusí čekat
+        void prepareBriefing(String(body.naCas ?? '')).catch((err) => console.warn('[jarvis] příprava hlášení:', errorMessage(err)));
+        return json(res, 202, { ok: true });
+      }
+      return json(res, 200, await getBriefing(body.cerstve === true));
     } catch (err) {
       console.error('[jarvis]', err);
       return json(res, 500, { error: errorMessage(err) });

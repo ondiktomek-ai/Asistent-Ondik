@@ -8,14 +8,19 @@ const SETTINGS_KEY = 'jarvis-hlas';
 export interface VoiceSettings {
   voiceURI: string | null;
   rate: number;
+  /** Jarvise jde přerušit hlasem („skočit mu do řeči“) */
+  bargeIn: boolean;
 }
+
+/** Na telefonu se poslech a řeč najednou často perou – tam je přerušování hlasem ve výchozím stavu vypnuté. */
+const touchDevice = () => typeof window !== 'undefined' && !!window.matchMedia?.('(pointer: coarse)').matches;
 
 export function loadSettings(): VoiceSettings {
   try {
     const s = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as Partial<VoiceSettings>;
-    return { voiceURI: s.voiceURI ?? null, rate: typeof s.rate === 'number' ? s.rate : 1.05 };
+    return { voiceURI: s.voiceURI ?? null, rate: typeof s.rate === 'number' ? s.rate : 1.05, bargeIn: typeof s.bargeIn === 'boolean' ? s.bargeIn : !touchDevice() };
   } catch {
-    return { voiceURI: null, rate: 1.05 };
+    return { voiceURI: null, rate: 1.05, bargeIn: !touchDevice() };
   }
 }
 
@@ -60,6 +65,14 @@ function score(v: SpeechSynthesisVoice): number {
   return s;
 }
 
+/** Neuronový („přirozený“) hlas – zní skoro jako člověk, ale potřebuje internet. */
+export const isNatural = (v: SpeechSynthesisVoice) => /natural|online|neural/i.test(v.name);
+
+/** Nejlepší český hlas, který běží přímo v počítači (záloha, když neuronový hlas vypadne). */
+export function localFallback(voices: SpeechSynthesisVoice[]): SpeechSynthesisVoice | null {
+  return czechVoices(voices).find((v) => v.localService && !isNatural(v)) ?? null;
+}
+
 export function czechVoices(voices: SpeechSynthesisVoice[]) {
   return voices.filter((v) => /^cs/i.test(v.lang)).sort((a, b) => score(b) - score(a));
 }
@@ -73,9 +86,40 @@ export function pickVoice(voices: SpeechSynthesisVoice[], preferredURI: string |
   return best && score(best) >= 100 ? best : null;
 }
 
-/** Text upravený pro čtení nahlas: bez emoji, markdownu a odkazů. */
-export function speakable(text: string): string {
+/** Tvar podle čísla: 1 koruna, 2–4 koruny, 5+ (a desetinná) korun. */
+function tvar(cislo: string, jedna: string, dve: string, pet: string, desetinne = dve): string {
+  if (/[,.]\d/.test(cislo)) return desetinne;
+  const n = Number(cislo.replace(/[\s ]/g, ''));
+  if (n === 1) return jedna;
+  if (n >= 2 && n <= 4) return dve;
+  return pet;
+}
+
+/** Úpravy pro hlasovou syntézu: měny, procenta, stupně a zkratky slovy, ať to nezní jako „ká čé“. */
+export function ctiCesky(text: string): string {
   return text
+    .replace(/\bmld\./g, 'miliard')
+    .replace(/\bmil\./g, 'milionů')
+    .replace(/\btis\./g, 'tisíc')
+    .replace(/(tisíc|milionů|miliard)\s?(?:Kč|CZK)(?!\p{L})/gu, '$1 korun')
+    .replace(/(\d)\s?[–—]\s?(\d)/g, '$1 až $2')
+    .replace(/(^|[\s(])-(\d)/g, '$1minus $2')
+    .replace(/(\d[\d\s ]*(?:[,.]\d+)?)\s?(?:Kč|CZK)(?!\p{L})/gu, (_, n: string) => `${n.trim()} ${tvar(n, 'koruna', 'koruny', 'korun')}`)
+    .replace(/(\d[\d\s ]*(?:[,.]\d+)?)\s?(?:€|EUR)(?!\p{L})/gu, (_, n: string) => `${n.trim()} eur`)
+    .replace(/(\d[\d\s ]*(?:[,.]\d+)?)\s?\$|\$\s?(\d[\d\s ]*(?:[,.]\d+)?)/g, (_, a?: string, b?: string) => `${(a ?? b ?? '').trim()} dolarů`)
+    .replace(/(\d+(?:[,.]\d+)?)\s?%/g, (_, n: string) => `${n} ${tvar(n, 'procento', 'procenta', 'procent')}`)
+    .replace(/(\d+(?:[,.]\d+)?)\s?°\s?C?/g, (_, n: string) => `${n} ${tvar(n, 'stupeň', 'stupně', 'stupňů', 'stupně')}`)
+    .replace(/\bkm\/h\b/g, 'kilometrů za hodinu')
+    .replace(/\bnapř\./g, 'například')
+    .replace(/\btj\./g, 'to jest')
+    .replace(/\batd\./g, 'a tak dále')
+    .replace(/\btzv\./g, 'takzvaně')
+    .replace(/\bcca\b\.?/g, 'zhruba');
+}
+
+/** Text upravený pro čtení nahlas: bez emoji, markdownu a odkazů, zkratky a jednotky slovy. */
+export function speakable(text: string): string {
+  return ctiCesky(text)
     .replace(/https?:\/\/\S+/g, '')
     .replace(/[*_#`>|]/g, '')
     .replace(/\p{Extended_Pictographic}|️|‍/gu, '')
@@ -95,6 +139,18 @@ export function sentences(text: string): string[] {
   return out.length ? out : [text];
 }
 
+/** Spojí věty do kousků do ~180 znaků: méně pauz mezi větami (plynulejší řeč), a přitom
+ * kratší než ~15 s, po kterých Chrome umí promluvu utnout. */
+export function chunks(text: string, max = 180): string[] {
+  const out: string[] = [];
+  for (const s of sentences(text)) {
+    const last = out[out.length - 1];
+    if (last && last.length + 1 + s.length <= max) out[out.length - 1] = `${last} ${s}`;
+    else out.push(s);
+  }
+  return out;
+}
+
 /**
  * Mluvčí s frontou. `level` (0–1) pulzuje podle slov – animace koule z něj kreslí „hlas“.
  * Když prohlížeč nemá český hlas (nebo vůbec žádný), jede „potichu“: časuje jen titulky.
@@ -103,6 +159,8 @@ export class Speaker {
   level = 0;
   speaking = false;
   voice: SpeechSynthesisVoice | null = null;
+  /** záložní místní hlas, když neuronový (online) hlas nefunguje – třeba bez internetu */
+  fallback: SpeechSynthesisVoice | null = null;
   rate = 1.05;
   muted = false;
   /** prohlížeč nedovolil mluvit (stránka se zatím nikdo nedotkl) */
@@ -133,7 +191,7 @@ export class Speaker {
   }
 
   private async speakNow(text: string, token: number, onProgress?: (f: number) => void) {
-    const parts = sentences(text);
+    const parts = chunks(text);
     const total = text.length;
     let doneChars = 0;
     this.speaking = true;
@@ -153,18 +211,30 @@ export class Speaker {
     }
   }
 
-  private utter(text: string, token: number, onChar: (charIndex: number) => void): Promise<void> {
+  /** Neuronový hlas selhal (bez internetu, výpadek služby) → dál mluví záložní místní hlas. */
+  private online = () => !!this.voice && !this.voice.localService;
+
+  private async utter(text: string, token: number, onChar: (charIndex: number) => void): Promise<void> {
+    const ok = await this.utterOnce(text, token, onChar);
+    if (ok || token !== this.token || !this.online() || !this.fallback) return;
+    console.warn('[jarvis] neuronový hlas nefunguje, přepínám na', this.fallback.name);
+    this.voice = this.fallback;
+    await this.utterOnce(text, token, onChar);
+  }
+
+  /** Vrací false, když hlas selhal tak, že má smysl zkusit jiný. */
+  private utterOnce(text: string, token: number, onChar: (charIndex: number) => void): Promise<boolean> {
     // tichý režim: titulky jedou podle odhadu rychlosti řeči
     if (this.silent) {
       return new Promise((resolve) => {
         const ms = Math.max(900, (text.length * 62) / this.rate);
         const start = performance.now();
         const tick = () => {
-          if (token !== this.token) return resolve();
+          if (token !== this.token) return resolve(true);
           const t = (performance.now() - start) / ms;
           this.level = 0.35 + 0.35 * Math.abs(Math.sin(t * 40));
           onChar(Math.floor(Math.min(1, t) * text.length));
-          if (t >= 1) return resolve();
+          if (t >= 1) return resolve(true);
           requestAnimationFrame(tick);
         };
         tick();
@@ -177,30 +247,43 @@ export class Speaker {
       u.rate = this.rate;
       u.pitch = 1;
       let finished = false;
-      const finish = () => {
+      let started = false;
+      const finish = (ok = true) => {
         if (finished) return;
         finished = true;
         clearTimeout(watchdog);
+        clearTimeout(startWatch);
         clearInterval(pulse);
-        resolve();
+        resolve(ok);
       };
       // jistota: kdyby prohlížeč „zapomněl“ ohlásit konec, pokračujeme podle odhadu
-      const watchdog = setTimeout(finish, (text.length * 110) / this.rate + 5000);
+      const watchdog = setTimeout(() => finish(), (text.length * 110) / this.rate + 5000);
+      // neuronový hlas, který se do 6 s ani nerozmluví, nejspíš nemá spojení → zkusí se záložní
+      const startWatch = setTimeout(() => {
+        if (started || !this.online() || !this.fallback) return;
+        speechSynthesis.cancel();
+        finish(false);
+      }, 6000);
+      u.onstart = () => {
+        started = true;
+      };
       // „hlas“ pro animaci: puls při každém slově + jemné vlnění mezi nimi
       let lastWord = 0;
       const pulse = setInterval(() => {
         if (token !== this.token) return finish();
+        if (!started && speechSynthesis.speaking && !speechSynthesis.pending) started = true;
         const since = performance.now() - lastWord;
         this.level = Math.max(0.25 + 0.2 * Math.random(), Math.exp(-since / 180));
       }, 50);
       u.onboundary = (e) => {
+        started = true;
         lastWord = performance.now();
         onChar(e.charIndex);
       };
-      u.onend = finish;
+      u.onend = () => finish();
       u.onerror = (e) => {
         if (e.error === 'not-allowed') this.blocked = true;
-        finish();
+        finish(!/network|synthesis-failed|synthesis-unavailable|voice-unavailable/.test(e.error));
       };
       speechSynthesis.speak(u);
       // Chrome občas zůstane „pozastavený“
@@ -271,7 +354,7 @@ export interface ListenHandlers {
 }
 
 /** Jednou poslechne, co uživatel řekne. Vrací funkci pro zastavení. `level` (0–1) je hlasitost mikrofonu. */
-export function listen(h: ListenHandlers, meter: { level: number }): () => void {
+export function listen(h: ListenHandlers, meter: { level: number }, opts: { meter?: boolean } = {}): (hard?: boolean) => void {
   const Ctor = recognitionCtor();
   if (!Ctor) {
     h.onNothing(micUnavailableReason() ?? undefined);
@@ -310,7 +393,7 @@ export function listen(h: ListenHandlers, meter: { level: number }): () => void 
   };
 
   // hlasitost mikrofonu pro animaci (nepovinné – když nejde, koule jen jemně dýchá)
-  if (navigator.mediaDevices?.getUserMedia) {
+  if (opts.meter !== false && navigator.mediaDevices?.getUserMedia) {
     let cancelled = false;
     stopMeter = () => {
       cancelled = true;
@@ -346,13 +429,43 @@ export function listen(h: ListenHandlers, meter: { level: number }): () => void 
     stopMeter();
     h.onNothing('Mikrofon je zrovna zaneprázdněný, zkus to znovu.');
   }
-  return () => {
+  return (hard = false) => {
     try {
-      rec.stop();
+      if (hard) {
+        // okamžitě a bez výsledku (konec „poslechu do řeči“ – výsledek už nikoho nezajímá)
+        ended = true;
+        stopMeter();
+        rec.abort();
+      } else rec.stop();
     } catch {
       // už neběží
     }
   };
+}
+
+// ---------------------------------------------------------------- skákání do řeči
+
+const slova = (s: string) =>
+  s
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[^a-z0-9 ]/g, ' ')
+    .split(/\s+/)
+    .filter(Boolean);
+
+/**
+ * Je rozpoznaný text opravdu uživatel, nebo mikrofon jen slyší Jarvise z reproduktorů?
+ * Uživatel = aspoň dvě slova, z nichž většina v tom, co Jarvis právě říká, není
+ * (nebo jedno jasné „stop / počkej / dost“).
+ */
+export function isUserSpeech(heard: string, jarvisSays: string): boolean {
+  const w = slova(heard);
+  if (!w.length) return false;
+  if (w.length === 1) return /^(stop|stuj|dost|pockej|pockat|ticho|jarvis|jarvisi|moment)$/.test(w[0]);
+  const said = new Set(slova(jarvisSays));
+  const shoda = w.filter((x) => said.has(x)).length / w.length;
+  return shoda < 0.5;
 }
 
 // ---------------------------------------------------------------- zvukové efekty

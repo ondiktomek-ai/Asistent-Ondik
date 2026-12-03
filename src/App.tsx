@@ -20,6 +20,7 @@ import {
   type KasaState,
   type PostaStav,
   startGoogleAuth,
+  prepareBriefing,
   type BitAlert,
   type BitReport,
   type Digest,
@@ -31,8 +32,8 @@ import { useReminders } from './hooks/useReminders';
 import { NewsBar } from './components/NewsBar';
 import { InfoPanel, type TownItem } from './components/InfoPanel';
 import type { JarvisPhase } from './jarvis/JarvisOverlay';
-import { loadAutopilot, takeMorningBriefing, takeStartGreeting } from './jarvis/autopilot';
-import { Speaker, loadSettings as loadVoiceSettings, loadVoices, pickVoice } from './jarvis/speech';
+import { loadAutopilot, takeMorningBriefing, takeMorningPrep, takeStartGreeting } from './jarvis/autopilot';
+import { Speaker, loadSettings as loadVoiceSettings, loadVoices, localFallback, pickVoice } from './jarvis/speech';
 import { AGENT_BY_ID } from './world/agents';
 import { isVacantId } from './world/layout';
 import { World3D } from './world3d/World3D';
@@ -401,6 +402,9 @@ export default function App() {
       if (!jarvisOpenRef.current && takeStartGreeting()) openJarvis(true);
     }, 2500);
     const t = setInterval(() => {
+      // pár minut předem si Jarvis hlášení připraví, ať pak začne mluvit hned
+      const naCas = takeMorningPrep();
+      if (naCas) void prepareBriefing(naCas).catch(() => {});
       if (!jarvisOpenRef.current && takeMorningBriefing()) openJarvis(true);
     }, 30_000);
     return () => {
@@ -420,7 +424,9 @@ export default function App() {
     void (async () => {
       const sp = (reminderVoice.current ??= new Speaker());
       const vs = loadVoiceSettings();
-      sp.voice = pickVoice(await loadVoices(), vs.voiceURI);
+      const all = await loadVoices();
+      sp.voice = pickVoice(all, vs.voiceURI);
+      sp.fallback = localFallback(all);
       sp.rate = vs.rate;
       for (const r of fresh) await sp.say(`Pane, za ${r.minutes} ${r.minutes === 1 ? 'minutu' : r.minutes < 5 ? 'minuty' : 'minut'} vás čeká ${r.summary}.`);
     })();

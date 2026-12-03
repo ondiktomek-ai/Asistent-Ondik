@@ -344,7 +344,7 @@ export const deleteMemoryApi = (id: string) => request<{ ok: boolean }>(`/api/me
 
 // --- Jarvis ---
 
-export type SegmentKind = 'uvod' | 'pocasi' | 'program' | 'posta' | 'penize' | 'svet' | 'cesko' | 'region' | 'tym' | 'otazka';
+export type SegmentKind = 'uvod' | 'pocasi' | 'program' | 'posta' | 'penize' | 'svet' | 'cesko' | 'region' | 'tym' | 'platby' | 'trh' | 'dokumenty' | 'otazka';
 
 export interface BriefingSegment {
   kind: SegmentKind;
@@ -370,7 +370,10 @@ export interface Briefing {
   calendarConnected: boolean;
 }
 
-export const createBriefing = () => request<Briefing>('/api/jarvis/briefing', { method: 'POST' });
+/** Hlášení: připravené předem (ranní), nebo nové. `cerstve` = vždy nové (tlačítko ⚡). */
+export const createBriefing = (cerstve = false) => request<Briefing>('/api/jarvis/briefing', jsonInit('POST', { cerstve }));
+/** Připraví ranní hlášení dopředu, ať pak Jarvis začne mluvit hned. `naCas` = „HH:MM“, kdy zazní. */
+export const prepareBriefing = (naCas: string) => request<{ ok: boolean }>('/api/jarvis/briefing', jsonInit('POST', { pripravit: true, naCas }));
 
 // --- Klik: spouštěč ---
 

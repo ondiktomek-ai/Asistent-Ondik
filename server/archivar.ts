@@ -636,6 +636,37 @@ export async function runArchivarTool(name: string, input: Record<string, unknow
 }
 
 /** Název dokumentu podle id (pro tlačítko v chatu). */
+// ------------------------------------------------------------------ končící platnost
+
+/** Druhy dokumentů, u kterých má smysl hlídat „platnost do“. */
+const HLIDAT_PLATNOST: Druh[] = ['smlouva', 'pojisteni', 'urad', 'zdravi', 'skola', 'jine'];
+const RE_PLATNOST =
+  /(platnost(?:i)?(?:\s+(?:do|končí|skončí|vyprší|smlouvy\s+do))?|plat[íé]\s+do|platn[éáý]\s+do|konec\s+platnosti|expirace|vyprší|končí|skončí|do\s+dne|uplynutím\s+dne|sjednáno\s+do)[^0-9]{0,25}(\d{1,2})\.\s?(\d{1,2})\.\s?(\d{4})/gi;
+
+/**
+ * Dokumenty, kterým podle textu brzy končí platnost (smlouvy, pojištění, doklady…).
+ * Je to odhad z prvních stránek textu – hledá „platnost do 31. 3. 2027“ a podobné obraty.
+ */
+export async function koncici(dni = 30): Promise<{ nazev: string; druh: string; datum: string; zbyva: number }[]> {
+  const r = await nactiRejstrik();
+  const dnes = new Date(new Date().toLocaleDateString('sv-SE', { timeZone: 'Europe/Prague' })).getTime();
+  const out: { nazev: string; druh: string; datum: string; zbyva: number }[] = [];
+  for (const d of r.dokumenty) {
+    if (!d.text || !HLIDAT_PLATNOST.includes(d.druh)) continue;
+    let nejblizsi: { datum: string; zbyva: number } | null = null;
+    for (const m of d.text.matchAll(RE_PLATNOST)) {
+      const [den, mesic, rok] = [Number(m[2]), Number(m[3]), Number(m[4])];
+      if (mesic < 1 || mesic > 12 || den < 1 || den > 31) continue;
+      const datum = `${rok}-${String(mesic).padStart(2, '0')}-${String(den).padStart(2, '0')}`;
+      const zbyva = Math.round((new Date(datum).getTime() - dnes) / 86_400_000);
+      if (zbyva < -7 || zbyva > dni) continue;
+      if (!nejblizsi || zbyva < nejblizsi.zbyva) nejblizsi = { datum, zbyva };
+    }
+    if (nejblizsi) out.push({ nazev: d.nazev, druh: DRUH_NAZEV[d.druh], ...nejblizsi });
+  }
+  return out.sort((a, b) => a.zbyva - b.zbyva).slice(0, 5);
+}
+
 export async function nazevDokumentu(id: string): Promise<string | null> {
   const r = await nactiRejstrik();
   return r.dokumenty.find((d) => d.id === id)?.nazev ?? null;

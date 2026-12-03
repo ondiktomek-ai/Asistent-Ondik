@@ -8,6 +8,9 @@
 const KEY = 'autopilot';
 const LAST_GREET = 'autopilot-pozdrav';
 const LAST_MORNING = 'autopilot-rano';
+const LAST_PREP = 'autopilot-priprava';
+/** Kolik minut před ranním hlášením se má připravit (Claude ho píše ~20–40 s). */
+const PREP_MIN = 6;
 
 export interface AutopilotSettings {
   greetOnStart: boolean;
@@ -88,6 +91,20 @@ export function takeMorningBriefing(): boolean {
   // ranní hlášení zároveň počítá jako pozdrav (ať hned nato nepřijde další)
   write(LAST_GREET, String(Date.now()));
   return true;
+}
+
+/** Je čas připravit ranní hlášení dopředu? Vrátí čas hlášení („HH:MM“) jednou denně pár minut předem. */
+export function takeMorningPrep(): string | null {
+  const s = loadAutopilot();
+  if (!s.morning) return null;
+  const { ymd, hm } = pragueNow();
+  if (read(LAST_PREP) === ymd || read(LAST_MORNING) === ymd) return null;
+  const [h, m] = s.morning.split(':').map(Number);
+  const [nh, nm] = hm.split(':').map(Number);
+  const pred = h * 60 + m - (nh * 60 + nm);
+  if (pred < 1 || pred > PREP_MIN) return null;
+  write(LAST_PREP, ymd);
+  return s.morning;
 }
 
 /** Smí stránka sama spustit zvuk? (Bez kliknutí to prohlížeč obvykle nedovolí; spouštěč to povoluje.) */

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import type { Briefing, BriefingSegment } from '../api';
+import { fetchTrh, type Briefing, type BriefingSegment, type Trh } from '../api';
+import { TickerRow } from '../components/Market';
 
 /**
  * „Obrazovka zpráv“: každá část hlášení má vlastní animovanou grafiku.
@@ -18,6 +19,8 @@ export function BriefingStage({ seg, briefing, progress, now }: { seg: BriefingS
       return seg.items.length ? <NewsStage seg={seg} progress={progress} /> : <TextStage seg={seg} />;
     case 'program':
       return <ProgramStage briefing={briefing} />;
+    case 'trh':
+      return <MarketStage seg={seg} />;
     default:
       return <TextStage seg={seg} />;
   }
@@ -196,6 +199,32 @@ function ProgramStage({ briefing }: { briefing: Briefing }) {
           </li>
         ))}
       </ol>
+    </div>
+  );
+}
+
+/** Burza: krátký text a pod ním aktuální ceny s křivkou za měsíc. */
+function MarketStage({ seg }: { seg: BriefingSegment }) {
+  const [trh, setTrh] = useState<Trh | null>(null);
+  useEffect(() => {
+    let alive = true;
+    fetchTrh()
+      .then((t) => alive && setTrh(t))
+      .catch(() => {});
+    return () => {
+      alive = false;
+    };
+  }, []);
+  return (
+    <div className="bs bs-text bs-market">
+      <p className="bs-big-text">{seg.text}</p>
+      {!!trh?.tituly.length && (
+        <div className="bs-market-rows">
+          {trh.tituly.map((t) => (
+            <TickerRow key={t.id} t={t} />
+          ))}
+        </div>
+      )}
     </div>
   );
 }

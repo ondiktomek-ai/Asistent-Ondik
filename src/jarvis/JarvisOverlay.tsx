@@ -4,7 +4,7 @@ import { JarvisOrb, type OrbState } from './JarvisOrb';
 import { BriefingStage } from './BriefingStage';
 import { canAutoplay, loadAutopilot, saveAutopilot, type AutopilotSettings } from './autopilot';
 import { IntroMusic, deleteIntro, fetchIntroInfo, loadIntroSettings, saveIntroSettings, uploadIntro, type IntroInfo, type IntroSettings } from './intro';
-import { MIC_DENIED, Speaker, chime, czechVoices, listen, loadSettings, loadVoices, micPermission, micUnavailableReason, pickVoice, saveSettings, speakable, ttsSupported, type VoiceSettings } from './speech';
+import { MIC_DENIED, Speaker, chime, czechVoices, isNatural, isUserSpeech, listen, loadSettings, loadVoices, localFallback, micPermission, micUnavailableReason, pickVoice, saveSettings, speakable, ttsSupported, type VoiceSettings } from './speech';
 
 export type JarvisPhase = 'tap' | 'preparing' | 'speaking' | 'listening' | 'thinking' | 'idle' | 'error';
 
@@ -18,6 +18,9 @@ const KIND_LABEL: Record<SegmentKind, string> = {
   posta: 'Pošta',
   penize: 'Peníze',
   tym: 'Tým',
+  platby: 'Platby',
+  trh: 'Burza',
+  dokumenty: 'Dokumenty',
   otazka: 'Otázka',
 };
 const KIND_ICON: Record<SegmentKind, string> = {
@@ -30,6 +33,9 @@ const KIND_ICON: Record<SegmentKind, string> = {
   posta: '✉️',
   penize: '💰',
   tym: '🔧',
+  platby: '🔁',
+  trh: '📈',
+  dokumenty: '🗂️',
   otazka: '💬',
 };
 
@@ -43,6 +49,19 @@ function isStopCommand(text: string): boolean {
   if (t.split(' ').length > 6) return false;
   return /(^|\s)(vypni se|vypni|vypnout|vypnete se|ukonči|ukonči se|ukončit|zavři se|zavři|zavřít|konec|to je vše|to je všechno|to je zatím vše|nashledanou|na shledanou|dobrou noc|sbohem|jdi spát|můžeš jít)(\s|$)/.test(t);
 }
+
+/** Jen poděkování („díky“, „děkuju moc“) – Jarvis odpoví a přestane poslouchat, ale nezavře se. */
+function isThanks(text: string): boolean {
+  const t = text
+    .toLowerCase()
+    .replace(/[.,!?;:„“"]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  return /^(tak )?(díky|dík|děkuj[iu]|děkujem[e]?|děkuji vám|děkuju ti)( moc| pěkně| mockrát| moc pěkně)?( to stačí| to je dobrý| dobrý)?$/.test(t);
+}
+
+/** Kolikrát Jarvis po své odpovědi znovu poslouchá do ticha, než přestane (rozhovor „bez ťukání“). */
+const TICHO_KOL = 2;
 
 const PREP_LINES = ['Probouzím systémy…', 'Kontroluji počasí v Lipníku…', 'Čtu zprávy ze světa…', 'Procházím české zprávy…', 'Dívám se do okolí Lipníku…', 'Nahlížím do kalendáře…', 'Skládám hlášení…'];
 
@@ -118,6 +137,13 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   const stopListen = useRef<() => void>(() => {});
   const abort = useRef<AbortController | null>(null);
   const briefingRef = useRef<Briefing | null>(null);
+  /** co Jarvis právě říká (aby se jeho vlastní hlas z reproduktorů nebral jako skočení do řeči) */
+  const speechText = useRef('');
+  /** probíhá rozhovor – po odpovědi Jarvis znovu poslouchá, i když chvíli nikdo nemluví */
+  const conversation = useRef(false);
+  const silence = useRef(0);
+  /** ukončí tiché poslouchání během řeči (než se pustí běžný poslech – dva najednou prohlížeč nezvládne) */
+  const bargeStop = useRef<(() => void) | null>(null);
 
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 1000);
@@ -134,6 +160,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   // ------------------------------------------------------------ zastavení všeho
 
   const halt = useCallback(() => {
+    bargeStop.current?.();
     run.current++;
     speaker.cancel();
     stopListen.current();
@@ -180,6 +207,13 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
             setHelpOpen(true);
           }
           else if (err) setError(err);
+          // v rozhovoru chvilka ticha nevadí – Jarvis poslouchá dál (nejvýš pár kol), pak přestane
+          if (!err && conversation.current && silence.current < TICHO_KOL) {
+            silence.current++;
+            setTimeout(() => id === run.current && startListening(), 150);
+            return;
+          }
+          conversation.current = false;
           setPhase('idle');
         },
       },
@@ -193,6 +227,19 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       halt();
       music.fadeOut(400);
       const id = run.current;
+      conversation.current = true;
+      silence.current = 0;
+      if (isThanks(question)) {
+        // „díky“ → krátká odpověď a konec poslouchání (Jarvis zůstane otevřený)
+        conversation.current = false;
+        const bye = 'Rádo se stalo. Kdybyste mě potřeboval, stačí stisknout mezerník.';
+        setSubtitle({ text: question, progress: 1, who: 'ty' });
+        setPhase('speaking');
+        speechText.current = bye;
+        await speaker.say(bye, (f) => id === run.current && setSubtitle({ text: bye, progress: f, who: 'jarvis' }));
+        if (id === run.current) setPhase('idle');
+        return;
+      }
       if (isStopCommand(question)) {
         // „vypni se“ → rozloučí se a vrátí na domovskou obrazovku
         setSubtitle({ text: 'Jak si přejete. Jsem tu, kdybyste mě potřeboval.', progress: 0, who: 'jarvis' });
@@ -217,6 +264,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         if (!chunk.trim()) return;
         speaking = speaker.say(chunk, (f) => {
           if (id !== run.current) return;
+          speechText.current = chunk;
           if (phaseRef.current !== 'speaking') setPhase('speaking');
           setSubtitle({ text: speakable(chunk), progress: f, who: 'jarvis' });
         });
@@ -300,6 +348,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
           setTitleCard(null);
         }
         setSegIndex(i);
+        speechText.current = `${seg.text} ${seg.say}`;
         setSubtitle({ text: seg.text, progress: 0, who: 'jarvis' });
         setPhase('speaking');
         if (music.playing) music.duck();
@@ -325,7 +374,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
     [halt, speaker, setPhase, micReason, startListening, music],
   );
 
-  const fetchBriefing = useCallback(async () => {
+  const fetchBriefing = useCallback(async (cerstve = false) => {
     halt();
     const id = run.current;
     setPhase('preparing');
@@ -337,7 +386,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
     if (withMusic) void music.start(introRef.current.volume);
     else chime('start');
     try {
-      const [b, vs] = await Promise.all([createBriefing(), loadVoices()]);
+      const [b, vs] = await Promise.all([createBriefing(cerstve), loadVoices()]);
       if (id !== run.current) return;
       setVoices(vs);
       briefingRef.current = b;
@@ -360,12 +409,77 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   // hlas podle nastavení
   useEffect(() => {
     speaker.voice = pickVoice(voices, settings.voiceURI);
+    speaker.fallback = localFallback(voices);
     speaker.rate = settings.rate;
     saveSettings(settings);
   }, [voices, settings, speaker]);
   useEffect(() => {
     void loadVoices().then(setVoices);
   }, []);
+
+  // ------------------------------------------------------------ skákání do řeči
+  // Zatímco Jarvis mluví, potichu poslouchá. Když uživatel začne mluvit (a není to jen
+  // Jarvisův hlas z reproduktorů), Jarvis zmlkne a poslouchá – rozpoznávání běží dál, slova se neztratí.
+  const bargeOn = settings.bargeIn && !micReason && !micDenied;
+  useEffect(() => {
+    if (phase !== 'speaking' || !bargeOn) return;
+    let alive = true;
+    let barged = false;
+    let stop: (hard?: boolean) => void = () => {};
+    const kolo = () => {
+      if (!alive) return;
+      stop = listen(
+        {
+          onInterim: (t) => {
+            if (!barged) {
+              if (!alive || !isUserSpeech(t, speechText.current)) return;
+              barged = true;
+              // zmlknout, zrušit rozpracovanou odpověď, ale poslech nechat běžet
+              run.current++;
+              speaker.cancel();
+              abort.current?.abort();
+              abort.current = null;
+              music.fadeOut(400);
+              setOnAir(false);
+              setTitleCard(null);
+              setToolLabel(null);
+              setError(null);
+              stopListen.current = () => stop();
+              setPhase('listening');
+            }
+            setInterim(t);
+          },
+          onFinal: (t) => {
+            if (barged) {
+              setInterim('');
+              void ask(t);
+            } else if (alive) setTimeout(kolo, 100); // jen ozvěna Jarvise – poslouchat dál
+          },
+          onNothing: (err) => {
+            if (barged) {
+              setInterim('');
+              setPhase('idle');
+            } else if (alive && !err) setTimeout(kolo, 150);
+          },
+        },
+        mic,
+        { meter: false },
+      );
+    };
+    kolo();
+    bargeStop.current = () => {
+      if (barged) return;
+      alive = false;
+      stop(true);
+    };
+    return () => {
+      bargeStop.current = null;
+      alive = false;
+      // když uživatel skočil do řeči, poslech převzal hlavní tok – neukončovat ho
+      if (!barged) stop(true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, bargeOn]);
 
   // start: po otevření rovnou hlášení
   useEffect(() => {
@@ -437,9 +551,11 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   closeRef.current = close;
   const toggleMic = useCallback(() => {
     if (phaseRef.current === 'listening') {
+      conversation.current = false;
       stopListen.current();
       return;
     }
+    silence.current = 0;
     startListening();
   }, [startListening]);
   useEffect(() => {
@@ -457,6 +573,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   }, [close, toggleMic]);
 
   const stop = () => {
+    conversation.current = false;
     halt();
     music.fadeOut(500);
     setToolLabel(null);
@@ -489,7 +606,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       : phase === 'preparing'
       ? PREP_LINES[prepLine]
       : phase === 'listening'
-        ? interim || 'Poslouchám…'
+        ? interim || (conversation.current && silence.current > 0 ? 'Poslouchám… (stačí mluvit, nebo řekněte „díky“)' : 'Poslouchám…')
         : phase === 'thinking'
           ? (toolLabel ?? 'Přemýšlím…')
           : phase === 'speaking'
@@ -551,10 +668,20 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
               {!czech.length && <option value="">— český hlas nenalezen (jen titulky) —</option>}
               {czech.map((v) => (
                 <option key={v.voiceURI} value={v.voiceURI}>
-                  {v.name}
+                  {isNatural(v) ? `⭐ ${v.name} – přirozený` : v.name}
                 </option>
               ))}
             </select>
+          </label>
+          {speaker.voice && !isNatural(speaker.voice) && czech.some(isNatural) && (
+            <small className="jarvis-hint">Tip: hlasy s ⭐ jsou neuronové – zní skoro jako člověk (potřebují internet; bez něj Jarvis sám přepne na místní hlas).</small>
+          )}
+          {!czech.some(isNatural) && czech.length > 0 && (
+            <small className="jarvis-hint">Přirozené hlasy (⭐ Antonín, Vlasta) má prohlížeč Microsoft Edge – v něm se městečko otevírá samo.</small>
+          )}
+          <label className="jarvis-check">
+            <input type="checkbox" checked={settings.bargeIn} onChange={(e) => setSettings((s) => ({ ...s, bargeIn: e.target.checked }))} />
+            Jarvise jde přerušit hlasem (stačí začít mluvit)
           </label>
           <label>
             Rychlost {settings.rate.toFixed(2).replace('.', ',')}×
@@ -563,7 +690,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
           <button
             onClick={() => {
               halt();
-              void speaker.say('Dobrý den. Všechny systémy jsou připraveny.');
+              void speaker.say('Dobrý den. Všechny systémy jsou připraveny. Venku jsou tři stupně a na účtu máte zhruba 3 450 Kč.');
             }}
           >
             ▶ Vyzkoušet hlas
@@ -889,7 +1016,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
         <div className="jarvis-buttons">
           {(phase === 'speaking' || phase === 'thinking' || phase === 'listening') && <button onClick={stop}>⏹ Stop</button>}
           {briefing && phase !== 'preparing' && <button onClick={() => void play(briefing)}>↻ Znovu</button>}
-          {phase !== 'preparing' && serverOnline && <button onClick={() => void fetchBriefing()}>⚡ Nové hlášení</button>}
+          {phase !== 'preparing' && serverOnline && <button onClick={() => void fetchBriefing(true)}>⚡ Nové hlášení</button>}
         </div>
       </footer>
     </div>

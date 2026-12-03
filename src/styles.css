@@ -7761,3 +7761,26 @@ button.icard:hover {
   font-size: 15px;
   padding-top: 2px;
 }
+
+/* ---------- Jarvis: burza v hlášení, tipy v nastavení hlasu ---------- */
+.bs-market .bs-big-text {
+  font-size: clamp(18px, 2.2vw, 26px);
+}
+
+.bs-market-rows {
+  display: grid;
+  gap: 8px;
+  width: min(560px, 100%);
+  margin-top: 18px;
+  padding: 12px 14px;
+  border-radius: 14px;
+  background: rgba(10, 14, 28, 0.55);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.jarvis-hint {
+  display: block;
+  color: var(--muted, #8f9bb5);
+  font-size: 12px;
+  line-height: 1.45;
+}
