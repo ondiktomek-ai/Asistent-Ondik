@@ -6,8 +6,8 @@ import { nowText } from './config.ts';
 import { spendText } from './usage.ts';
 import { dilnaText, navrhnout, zadat } from './dilna.ts';
 
-/** Nástroje, které smí Bit použít jen v přímém rozhovoru s uživatelem (ne na pokyn jiného agenta). */
-export const JEN_OD_UZIVATELE = new Set(['zadat_dilne']);
+/** Nástroje, které smí agent použít jen v přímém rozhovoru s uživatelem (ne na pokyn jiného agenta) – Bitova dílna a smazání plakátku. */
+export const JEN_OD_UZIVATELE = new Set(['zadat_dilne', 'smazat_plakatek']);
 
 export const BIT_MODEL = process.env.BIT_MODEL || 'claude-haiku-5-5';
 
