@@ -18,6 +18,7 @@ import { Plaza } from './Plaza';
 import { sunFor, weatherKind } from './nebe';
 import { isAdvent, type SummaryItem, type Weather as SimWeather } from './sim';
 import type { Trh, Weather } from '../api';
+import type { TourAction, TourShot } from '../components/Tour';
 
 interface World3DProps {
   time: Date;
@@ -46,6 +47,9 @@ interface World3DProps {
   onOpenMarket?: () => void;
   /** skutečné počasí v Lipníku (déšť, sníh, mraky, mráz) */
   weather?: Weather | null;
+  /** prohlídka městečka: záběr kamery a živá ukázka (n = pořadí, ať se stejná ukázka dá zopakovat) */
+  tourShot?: TourShot | null;
+  tourAction?: (TourAction & { n: number }) | null;
 }
 
 /** Výchozí pohled na celé městečko; na úzké (telefonní) obrazovce víc z dálky. */
@@ -95,6 +99,8 @@ function Scene({
   trh = null,
   onOpenMarket,
   weather = null,
+  tourShot = null,
+  tourAction = null,
 }: World3DProps) {
   const select = onSelect as (id: string) => void;
   // slunce podle skutečného času; přepínač „den/noc“ ho přebije
@@ -136,6 +142,14 @@ function Scene({
   const api = useRef<TownApi | null>(null);
   const [dancing, setDancing] = useState(false);
   const [wishAt, setWishAt] = useState(-1e9);
+  // prohlídka: živé ukázky (pozdrav, přání u kašny, kachny)
+  useEffect(() => {
+    if (!tourAction) return;
+    if (tourAction.kind === 'greet' && tourAction.who) api.current?.greet(tourAction.who);
+    if (tourAction.kind === 'wish') wish();
+    if (tourAction.kind === 'ducks') api.current?.ducks();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [tourAction?.n]);
   const wish = () => {
     setWishAt(performance.now());
     api.current?.wish();
@@ -191,10 +205,10 @@ function Scene({
         minDistance={4}
         maxDistance={62}
         maxPolarAngle={1.38}
-        autoRotate={!selectedId && !meetingActive && !dancing}
+        autoRotate={!selectedId && !meetingActive && !dancing && !tourShot}
         autoRotateSpeed={0.3}
       />
-      <CameraRig selectedId={selectedId ?? (meetingActive ? TOWN_HALL_ID : null)} />
+      <CameraRig selectedId={selectedId ?? (meetingActive ? TOWN_HALL_ID : null)} tour={tourShot} />
       <ShadowBudget />
     </>
   );
@@ -248,7 +262,7 @@ function ShadowBudget() {
  * Kamera: při výběru boxu (nebo radnice) plynule přeletí k němu; když je vybraný robot venku
  * (v parku, u kašny…), sleduje ho. Při zrušení výběru se vrátí do přehledu.
  */
-function CameraRig({ selectedId }: { selectedId: string | null }) {
+function CameraRig({ selectedId, tour = null }: { selectedId: string | null; tour?: TourShot | null }) {
   const controls = useThree((s) => s.controls) as OrbitControlsImpl | null;
   const camera = useThree((s) => s.camera);
   const size = useThree((s) => s.size);
@@ -293,8 +307,45 @@ function CameraRig({ selectedId }: { selectedId: string | null }) {
     return () => controls.removeEventListener('start', stop);
   }, [selectedId, controls, camera]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  // prohlídka: filmový přelet k záběru a pak pomalé kroužení kolem cíle
+  const tourAnim = useRef(0);
+  const tourGoal = useRef<{ target: Vector3; cam: Vector3 } | null>(null);
+  useEffect(() => {
+    if (!tour) {
+      if (tourGoal.current) {
+        tourGoal.current = null;
+        // po prohlídce zpátky do přehledu
+        const ov = overview(size.width / size.height);
+        goal.current = { target: new Vector3(0, 0, 0), cam: new Vector3(0, ov.height, ov.dist) };
+        anim.current = 2;
+      }
+      return;
+    }
+    tourGoal.current = { target: new Vector3(...tour.target), cam: new Vector3(...tour.cam) };
+    tourAnim.current = 0;
+    follow.current = false;
+  }, [tour]); // eslint-disable-line react-hooks/exhaustive-deps
+
   useFrame((_, dt) => {
     if (!controls) return;
+    if (tour && tourGoal.current) {
+      const g = tourGoal.current;
+      tourAnim.current += dt;
+      // pomalé kroužení cílového záběru kolem svislé osy
+      const ang = tourAnim.current * (tour.orbit ?? 0.04);
+      const off = g.cam.clone().sub(g.target);
+      const c = Math.cos(ang);
+      const sn = Math.sin(ang);
+      const want = new Vector3(off.x * c - off.z * sn, off.y, off.x * sn + off.z * c).add(g.target);
+      // přelet: zpočátku plynule, pak přesně na kroužící dráze
+      const k = 1 - Math.exp(-dt * (tourAnim.current < 2.5 ? 1.8 : 4));
+      // kamera míří kousek pod cíl, ať je cíl v horní části obrazu (dole je karta s komentářem)
+      const look = g.target.clone().sub(new Vector3(0, off.length() * 0.17, 0));
+      controls.target.lerp(look, k);
+      camera.position.lerp(want, k);
+      controls.update();
+      return;
+    }
     if (follow.current && selectedId) {
       const r = robotPositions.get(selectedId);
       if (r) {

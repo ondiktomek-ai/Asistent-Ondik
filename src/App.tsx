@@ -42,10 +42,12 @@ import { NotifCenter } from './components/NotifCenter';
 import { AgentDock, MoreMenu } from './components/Hud';
 import { Hledani } from './components/Hledani';
 import type { HledaniNalez, Zprava } from './api';
+import type { TourAction, TourShot } from './components/Tour';
 import { useClock, type LightMode } from './hooks/useClock';
 
 // větší kusy se načtou až ve chvíli, kdy jsou potřeba (rychlejší start, hlavně na telefonu)
 const JarvisOverlay = lazy(() => import('./jarvis/JarvisOverlay').then((m) => ({ default: m.JarvisOverlay })));
+const Tour = lazy(() => import('./components/Tour').then((m) => ({ default: m.Tour })));
 const ResearchPosterView = lazy(() => import('./components/ResearchPosterView').then((m) => ({ default: m.ResearchPosterView })));
 const DigestPoster = lazy(() => import('./components/DigestPoster').then((m) => ({ default: m.DigestPoster })));
 const MarketView = lazy(() => import('./components/Market').then((m) => ({ default: m.MarketView })));
@@ -94,6 +96,25 @@ export default function App() {
     setPartyId((n) => n + 1);
   };
   const endParty = useCallback(() => setPartyActive(false), []);
+
+  // --- 🎬 prohlídka městečka ---
+  const [tourOpen, setTourOpen] = useState(false);
+  const [tourShot, setTourShot] = useState<TourShot | null>(null);
+  const [tourAction, setTourAction] = useState<(TourAction & { n: number }) | null>(null);
+  const onTourAction = useCallback((a: TourAction) => {
+    if (a.kind === 'party') {
+      setPartyActive((on) => {
+        if (!on) setPartyId((n) => n + 1);
+        return true;
+      });
+      return;
+    }
+    setTourAction((prev) => ({ ...a, n: (prev?.n ?? 0) + 1 }));
+  }, []);
+  const closeTour = useCallback(() => {
+    setTourOpen(false);
+    setTourShot(null);
+  }, []);
   const startMeeting = () => {
     if (meetingActive) return;
     setSelectedId(null);
@@ -627,7 +648,7 @@ export default function App() {
   }, [openJarvis]);
 
   return (
-    <div className={`app${selected || isVacantId(selectedId) ? ' has-panel' : ''}${infoOpen ? ' info-open' : ''}`}>
+    <div className={`app${selected || isVacantId(selectedId) ? ' has-panel' : ''}${infoOpen ? ' info-open' : ''}${tourOpen ? ' touring' : ''}`}>
       <header className="hud">
         <div className="brand" title="OndiVerse – tvůj tým AI agentů">
           <span className="logo">🏙️</span>
@@ -647,6 +668,19 @@ export default function App() {
             </button>
           )}
           {serverOnline && <NotifCenter stav={upozorneni} reload={reloadUpozorneni} onSelect={openAgent} />}
+          <button
+            className={`tour-btn${tourOpen ? ' on' : ''}`}
+            onClick={() => {
+              if (tourOpen) return closeTour();
+              setSelectedId(null);
+              setJarvisOpen(false);
+              setTourOpen(true);
+            }}
+            title="Prohlídka městečka – Jarvis vás provede vším, co OndiVerse umí"
+          >
+            <span aria-hidden>🎬</span>
+            <span className="tour-btn-text">Prohlídka</span>
+          </button>
           <button className={`jarvis-btn${jarvisOpen ? ' on' : ''}`} onClick={() => openJarvis()} title="Jarvis: mluvené hlášení a hlasový rozhovor (J)">
             <span className="jarvis-btn-orb" aria-hidden />
             <span className="jarvis-btn-text">Jarvis</span>
@@ -677,6 +711,8 @@ export default function App() {
             onPartyEnd={endParty}
             robotNotes={robotNotes}
             robotTopics={robotTopics}
+            tourShot={tourShot}
+            tourAction={tourAction}
             weather={newsroom.weather}
             onTownSummary={setTown}
             jarvis={!!jarvisState && jarvisState.phase !== 'idle' && jarvisState.phase !== 'error'}
@@ -802,6 +838,11 @@ export default function App() {
         </div>
       )}
       {serverOnline && <Hledani open={hledaniOpen} onClose={() => setHledaniOpen(false)} onPick={openNalez} onCommand={sendCommand} />}
+      {tourOpen && (
+        <Suspense fallback={null}>
+          <Tour onClose={closeTour} onShot={setTourShot} onAction={onTourAction} />
+        </Suspense>
+      )}
       {jarvisOpen && (
         <Suspense fallback={<div className="lazy-loading">Jarvis se probouzí…</div>}>
           <JarvisOverlay auto={jarvisAuto} serverOnline={serverOnline} onClose={() => setJarvisOpen(false)} onPhase={onJarvisPhase} onOpenResearch={openResearch} telemetry={jarvisTelemetry} />

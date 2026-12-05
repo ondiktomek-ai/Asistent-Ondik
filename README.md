@@ -97,6 +97,17 @@ Co hlídají:
 
 Kontrola typů: `npx tsc -p . --noEmit` (zahrnuje i testy).
 
+## 🎬 Prohlídka městečka
+
+Tlačítko **🎬 Prohlídka** na horní liště (vedle Jarvise) spustí filmovou prohlídku: Jarvis vás
+provede celým OndiVerse – 17 zastavení od radnice přes všechny agenty, život robotů, náměstí,
+kašnu a park až po ovládání. Kamera ke každému místu přeletí a pomalu krouží, Jarvis to nahlas
+okomentuje (stejným hlasem jako v hlášení) a v kartě dole se rozsvěcují vyslovená slova. Cestou
+živé ukázky: roboti zamávají a řeknou něco se skutečnými daty, kašna splní přání, připlavou kachny,
+u výkladu ovládání se rozzáří tlačítka na liště a na konci je oslava.
+Ovládání: ⏮ ⏸ ⏭ (nebo ← mezerník →), tečky = skok na zastavení, 🔊/🔇 = Jarvisův hlas, Esc = konec.
+Během prohlídky zmizí boční panely, ať je vidět celé městečko. Kód: `src/components/Tour.tsx`.
+
 ## Život v městečku
 
 Roboti si v městečku žijí vlastní životy. Každý má **potřeby** – energii, jídlo, společnost
