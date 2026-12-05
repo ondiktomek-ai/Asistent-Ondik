@@ -184,9 +184,13 @@ Pro ladění: `?ladeni&rychlost=5` zrychlí čas, `?ladeni&hodina=14` ukáže ji
 - **Další části hlášení:** 🔁 platby a předplatná splatné do týdne, 📈 burza (ráno, nebo když se
   titul pohne o víc než 3 % – s grafy na obrazovce), 🗂️ dokumenty z Archiváře, kterým podle
   textu brzy končí platnost (pojištění, smlouvy, doklady; odhad z textu dokumentu).
-- **Úvodní hudba:** v nastavení Jarvise (⚙) nahraješ vlastní hudbu (MP3, M4A…, do 25 MB).
-  Hraje hned po kliknutí, zatímco se hlášení připravuje (koule pulzuje do rytmu), a pak po celé
-  hlášení – pod hlasem ztlumená, mezi částmi se zesílí jako znělka, na konci dozní. Soubor zůstává jen na tvém počítači (`data/jarvis-uvod.bin`).
+- **Hudba na pozadí:** v nastavení Jarvise (⚙ → 🎸) nahraješ vlastní skladby (MP3, M4A…, do 25 MB
+  každá, klidně víc najednou, nejvýš 40). Při každém hlášení zahraje jiná – **🔀 náhodně** (nikdy
+  dvakrát po sobě stejná) nebo **🔁 popořadě**. Každou jde přehrát (▶) nebo smazat (🗑); co právě
+  hraje, ukazuje ♪ nahoře. Hraje hned po kliknutí, zatímco se hlášení připravuje (koule pulzuje do
+  rytmu), a pak po celé hlášení – pod hlasem ztlumená, mezi částmi se zesílí jako znělka, na konci
+  dozní. Skladby zůstávají jen na tvém počítači (`data/jarvis-hudba/`) a kvůli velikosti se
+  nezálohují. Dřívější jediná skladba se do seznamu přesunula sama.
 - Hlášení píše Claude Opus 5.5 (`JARVIS_MODEL`), jedno stojí asi korunu. Oslovení se dá
   změnit v `.env`: `JARVIS_OSLOVENI=pane`.
 

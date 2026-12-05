@@ -1,24 +1,34 @@
 /**
- * Úvodní hudba Jarvise: vlastní MP3 uživatele (uložená na jeho počítači), která hraje na začátku hlášení.
+ * Hudba na pozadí Jarvise: seznam vlastních skladeb uživatele (uložené na jeho počítači). Při každém
+ * hlášení se vybere jiná – náhodně (nikdy dvakrát po sobě stejná), nebo popořadě.
  * Umí plynule ztlumit do pozadí a dozvučet; `level` (0–1) je hlasitost pro animaci koule.
  */
 import { getToken } from '../api';
 
 const KEY = 'jarvis-uvod';
 
+export type IntroMode = 'nahodne' | 'poradi';
+
 export interface IntroSettings {
   on: boolean;
   /** kolik sekund hraje hudba naplno, než Jarvis začne mluvit */
   seconds: number;
   volume: number;
+  /** jak se střídají skladby */
+  mode: IntroMode;
 }
 
 export function loadIntroSettings(): IntroSettings {
   try {
     const s = JSON.parse(localStorage.getItem(KEY) ?? '{}') as Partial<IntroSettings>;
-    return { on: s.on ?? true, seconds: typeof s.seconds === 'number' ? s.seconds : 8, volume: typeof s.volume === 'number' ? s.volume : 0.8 };
+    return {
+      on: s.on ?? true,
+      seconds: typeof s.seconds === 'number' ? s.seconds : 8,
+      volume: typeof s.volume === 'number' ? s.volume : 0.8,
+      mode: s.mode === 'poradi' ? 'poradi' : 'nahodne',
+    };
   } catch {
-    return { on: true, seconds: 8, volume: 0.8 };
+    return { on: true, seconds: 8, volume: 0.8, mode: 'nahodne' };
   }
 }
 
@@ -30,10 +40,12 @@ export function saveIntroSettings(s: IntroSettings) {
   }
 }
 
-export interface IntroInfo {
+export interface Skladba {
+  id: string;
   name: string;
   size: number;
   type: string;
+  added: string;
 }
 
 const auth = (): Record<string, string> => {
@@ -41,29 +53,61 @@ const auth = (): Record<string, string> => {
   return t ? { Authorization: `Bearer ${t}` } : {};
 };
 
-export async function fetchIntroInfo(): Promise<IntroInfo | null> {
-  const res = await fetch('/api/jarvis/intro/info', { headers: auth() });
-  if (!res.ok) return null;
-  return ((await res.json()) as { intro: IntroInfo | null }).intro;
+export async function fetchSkladby(): Promise<Skladba[]> {
+  const res = await fetch('/api/jarvis/hudba', { headers: auth() });
+  if (!res.ok) return [];
+  return ((await res.json()) as { skladby?: Skladba[] }).skladby ?? [];
 }
 
-export async function uploadIntro(file: File): Promise<IntroInfo> {
-  const res = await fetch(`/api/jarvis/intro?name=${encodeURIComponent(file.name)}`, {
+export async function uploadSkladba(file: File): Promise<Skladba> {
+  const res = await fetch(`/api/jarvis/hudba?name=${encodeURIComponent(file.name.replace(/.[a-z0-9]{2,4}$/i, ''))}`, {
     method: 'PUT',
     headers: { ...auth(), 'Content-Type': file.type || 'audio/mpeg' },
     body: file,
   });
-  const data = (await res.json().catch(() => ({}))) as { intro?: IntroInfo; error?: string };
-  if (!res.ok || !data.intro) throw new Error(data.error ?? 'Nahrání se nepovedlo.');
-  return data.intro;
+  const data = (await res.json().catch(() => ({}))) as { skladba?: Skladba; error?: string };
+  if (!res.ok || !data.skladba) throw new Error(`${file.name}: ${data.error ?? 'nahrání se nepovedlo.'}`);
+  return data.skladba;
 }
 
-export async function deleteIntro(): Promise<void> {
-  await fetch('/api/jarvis/intro', { method: 'DELETE', headers: auth() });
+export async function deleteSkladba(id: string): Promise<void> {
+  const res = await fetch(`/api/jarvis/hudba/${id}`, { method: 'DELETE', headers: auth() });
+  if (!res.ok) throw new Error('Smazání se nepovedlo.');
+}
+
+const LAST = 'jarvis-hudba-posledni';
+
+/** Další skladba: náhodně (ne ta minulá), nebo popořadě. Zapamatuje si ji. */
+export function nextTrack(list: Skladba[], mode: IntroMode): Skladba | null {
+  if (!list.length) return null;
+  let last: string | null = null;
+  try {
+    last = localStorage.getItem(LAST);
+  } catch {
+    // bez úložiště
+  }
+  let pick: Skladba;
+  if (mode === 'poradi') {
+    const i = list.findIndex((s) => s.id === last);
+    pick = list[(i + 1) % list.length];
+  } else {
+    const pool = list.length > 1 ? list.filter((s) => s.id !== last) : list;
+    pick = pool[Math.floor(Math.random() * pool.length)];
+  }
+  try {
+    localStorage.setItem(LAST, pick.id);
+  } catch {
+    // bez úložiště
+  }
+  return pick;
 }
 
 export class IntroMusic {
   level = 0;
+  /** vybraná skladba (id) a její název */
+  current: string | null = null;
+  currentName: string | null = null;
+  private urls = new Map<string, string>();
   private url: string | null = null;
   private audio: HTMLAudioElement | null = null;
   private ctx: AudioContext | null = null;
@@ -72,24 +116,43 @@ export class IntroMusic {
   private startedAt = 0;
   volume = 0.8;
 
-  /** Stáhne soubor ze serveru (jednou); vrací false, když žádný není. */
+  /** Vybere skladbu, která zazní příště. */
+  select(s: Skladba | null) {
+    this.current = s?.id ?? null;
+    this.currentName = s?.name ?? null;
+    this.url = s ? (this.urls.get(s.id) ?? null) : null;
+  }
+
+  /** Stáhne vybranou skladbu ze serveru (každou jen jednou); vrací false, když žádná není. */
   async load(): Promise<boolean> {
-    if (this.url) return true;
+    if (!this.current) return false;
+    const cached = this.urls.get(this.current);
+    if (cached) {
+      this.url = cached;
+      return true;
+    }
+    const id = this.current;
     try {
-      const res = await fetch('/api/jarvis/intro', { headers: auth() });
+      const res = await fetch(`/api/jarvis/hudba/${id}`, { headers: auth() });
       if (!res.ok) return false;
-      this.url = URL.createObjectURL(await res.blob());
+      const url = URL.createObjectURL(await res.blob());
+      this.urls.set(id, url);
+      if (this.current === id) this.url = url;
       return true;
     } catch {
       return false;
     }
   }
 
-  /** Po nahrání nového souboru zapomene starý. */
-  reset() {
-    this.stop();
-    if (this.url) URL.revokeObjectURL(this.url);
-    this.url = null;
+  /** Zapomene staženou skladbu (po smazání). */
+  forget(id: string) {
+    const u = this.urls.get(id);
+    if (u) URL.revokeObjectURL(u);
+    this.urls.delete(id);
+    if (this.current === id) {
+      this.stop();
+      this.select(null);
+    }
   }
 
   get playing() {

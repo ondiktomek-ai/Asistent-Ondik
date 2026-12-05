@@ -21,7 +21,7 @@ const DAY = 24 * 3600_000;
 const DISK_SLOZKA = 'OndiVerse zálohy';
 
 /** Přihlašovací údaje, dočasné soubory a Archivářův rejstřík (kopie textů dokumentů, dá se znovu vytvořit) se nezálohují. */
-const EXCLUDE = ['google-token.json', 'posta-skola-token.json', 'posta-centrum.json', 'google-client.json', 'posta-skola-klient.json', '*.tmp', 'log.old.txt', STAV, 'archiv-rejstrik.json'];
+const EXCLUDE = ['google-token.json', 'posta-skola-token.json', 'posta-centrum.json', 'google-client.json', 'posta-skola-klient.json', '*.tmp', 'log.old.txt', STAV, 'archiv-rejstrik.json', './jarvis-hudba', 'jarvis-uvod.bin'];
 
 /**
  * Místní složka záloh: ZALOHA_SLOZKA z .env, jinak Dokumenty.

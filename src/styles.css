@@ -8507,3 +8507,80 @@ button.icard:hover {
   backdrop-filter: blur(16px) saturate(0.85) brightness(0.62);
   -webkit-backdrop-filter: blur(16px) saturate(0.85) brightness(0.62);
 }
+
+/* Jarvis: seznam skladeb na pozadí */
+.jarvis-tracks {
+  list-style: none;
+  margin: 6px 0;
+  padding: 0;
+  display: grid;
+  gap: 4px;
+  max-height: 210px;
+  overflow-y: auto;
+}
+
+.jarvis-tracks li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto auto auto;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  background: rgba(var(--j), 0.06);
+  border: 1px solid rgba(var(--j), 0.12);
+}
+
+.jarvis-tracks li.playing {
+  border-color: rgba(var(--j), 0.55);
+  box-shadow: 0 0 12px rgba(var(--j), 0.2);
+}
+
+.jarvis-tracks li span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 13px;
+}
+
+.jarvis-tracks li small {
+  font-size: 11px;
+  opacity: 0.6;
+}
+
+.jarvis-tracks li button {
+  padding: 2px 7px;
+  min-width: 0;
+}
+
+.jarvis-seg {
+  display: flex;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.jarvis-seg button {
+  flex: 1;
+  opacity: 0.6;
+}
+
+.jarvis-seg button.active {
+  opacity: 1;
+  border-color: rgba(var(--j), 0.7);
+  box-shadow: inset 0 0 0 1px rgba(var(--j), 0.4);
+}
+
+.jarvis-now {
+  max-width: 220px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font: 500 12px ui-monospace, Consolas, monospace;
+  color: rgba(var(--gold, 255, 196, 107), 0.9);
+  animation: jh-fade 0.6s ease-out both;
+}
+
+@media (max-width: 760px) {
+  .jarvis-now {
+    display: none;
+  }
+}

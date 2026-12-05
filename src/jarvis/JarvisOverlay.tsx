@@ -4,7 +4,7 @@ import { JarvisOrb, type OrbState } from './JarvisOrb';
 import { BootLog, Corners, HudSide, RingText, type JarvisTelemetry } from './JarvisHud';
 import { BriefingStage } from './BriefingStage';
 import { canAutoplay, loadAutopilot, saveAutopilot, type AutopilotSettings } from './autopilot';
-import { IntroMusic, deleteIntro, fetchIntroInfo, loadIntroSettings, saveIntroSettings, uploadIntro, type IntroInfo, type IntroSettings } from './intro';
+import { IntroMusic, deleteSkladba, fetchSkladby, loadIntroSettings, nextTrack, saveIntroSettings, uploadSkladba, type IntroSettings, type Skladba } from './intro';
 import { MIC_DENIED, Speaker, chime, czechVoices, isNatural, isUserSpeech, jeOzvena, listen, loadSettings, loadVoices, localFallback, micPermission, micUnavailableReason, pickVoice, saveSettings, speakable, ttsSupported, type VoiceSettings } from './speech';
 
 export type JarvisPhase = 'tap' | 'preparing' | 'speaking' | 'listening' | 'thinking' | 'idle' | 'error';
@@ -112,9 +112,16 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
   const [intro, setIntro] = useState<IntroSettings>(loadIntroSettings);
   const introRef = useRef(intro);
   introRef.current = intro;
-  const [introInfo, setIntroInfo] = useState<IntroInfo | null>(null);
-  const introInfoRef = useRef<IntroInfo | null>(null);
+  const [skladby, setSkladbyState] = useState<Skladba[]>([]);
+  const skladbyRef = useRef<Skladba[]>([]);
+  const setSkladby = useCallback((list: Skladba[]) => {
+    skladbyRef.current = list;
+    setSkladbyState(list);
+  }, []);
   const [introBusy, setIntroBusy] = useState<string | null>(null);
+  /** co právě hraje (ukazuje se nahoře) */
+  const [nowPlaying, setNowPlaying] = useState<string | null>(null);
+  const [preview, setPreview] = useState<string | null>(null);
   const [autopilot, setAutopilot] = useState<AutopilotSettings>(loadAutopilot);
   const [micDenied, setMicDeniedState] = useState(false);
   const micDeniedRef = useRef(false);
@@ -358,7 +365,7 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       setError(null);
       setOnAir(true);
       // hudba hraje po celou dobu hlášení (při „Znovu“ se pustí znovu)
-      if (!music.playing && introRef.current.on && introInfoRef.current) {
+      if (!music.playing && introRef.current.on && skladbyRef.current.length) {
         await music.start(introRef.current.volume);
         if (id !== run.current) return;
       }
@@ -410,8 +417,12 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
     setSubtitle(null);
     setSegIndex(-1);
     // úvodní hudba hraje, zatímco se hlášení připravuje
-    const withMusic = introRef.current.on && !!introInfoRef.current;
-    if (withMusic) void music.start(introRef.current.volume);
+    const withMusic = introRef.current.on && skladbyRef.current.length > 0;
+    if (withMusic) {
+      // každé hlášení s jinou skladbou
+      music.select(nextTrack(skladbyRef.current, introRef.current.mode));
+      void music.start(introRef.current.volume);
+    }
     else chime('start');
     try {
       const [b, vs] = await Promise.all([createBriefing(cerstve), loadVoices()]);
@@ -528,13 +539,9 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       return;
     }
     {
-      void fetchIntroInfo()
-        .catch(() => null)
-        .then((info) => {
-          introInfoRef.current = info;
-          setIntroInfo(info);
-          return info && introRef.current.on ? music.load() : false;
-        })
+      void fetchSkladby()
+        .catch(() => [] as Skladba[])
+        .then((list) => setSkladby(list))
         .then(() => fetchBriefing());
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -548,17 +555,17 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
     if (r) void play(r.b, r.i);
     else if (briefingRef.current) void play(briefingRef.current);
     else {
-      void fetchIntroInfo()
-        .catch(() => null)
-        .then((info) => {
-          introInfoRef.current = info;
-          setIntroInfo(info);
-          return info && introRef.current.on ? music.load() : false;
-        })
+      void fetchSkladby()
+        .catch(() => [] as Skladba[])
+        .then((list) => setSkladby(list))
         .then(() => fetchBriefing());
     }
   };
   useEffect(() => saveAutopilot(autopilot), [autopilot]);
+  useEffect(() => {
+    const t = setInterval(() => setNowPlaying(music.playing ? music.currentName : null), 1000);
+    return () => clearInterval(t);
+  }, [music]);
 
   useEffect(() => {
     if (phase !== 'preparing') return;
@@ -693,6 +700,11 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
           </nav>
         )}
         <div className="jarvis-top-right">
+          {nowPlaying && (
+            <span className="jarvis-now" title="Právě hraje">
+              ♪ {nowPlaying}
+            </span>
+          )}
           <button className="jarvis-icon" onClick={() => setShowSettings((v) => !v)} title="Nastavení hlasu" aria-label="Nastavení hlasu">
             ⚙
           </button>
@@ -760,63 +772,96 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
             </label>
           </div>
           <div className="jarvis-intro">
-            <strong>🎸 Úvodní hudba</strong>
-            {introInfo ? (
-              <div className="jarvis-intro-file">
-                <span title={introInfo.name}>{introInfo.name}</span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    halt();
-                    if (music.playing) music.fadeOut(600);
-                    else void music.start(intro.volume);
-                  }}
-                >
-                  ▶/⏹
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    music.reset();
-                    void deleteIntro().then(() => {
-                      introInfoRef.current = null;
-                      setIntroInfo(null);
-                    });
-                  }}
-                >
-                  🗑
-                </button>
-              </div>
+            <strong>🎸 Hudba na pozadí {skladby.length > 0 && <small>({skladby.length})</small>}</strong>
+            {skladby.length ? (
+              <ul className="jarvis-tracks">
+                {skladby.map((sk) => (
+                  <li key={sk.id} className={nowPlaying === sk.name && music.current === sk.id ? 'playing' : ''}>
+                    <span title={sk.name}>
+                      {music.current === sk.id && nowPlaying ? '♪ ' : ''}
+                      {sk.name}
+                    </span>
+                    <small>{(sk.size / 1024 / 1024).toLocaleString('cs-CZ', { maximumFractionDigits: 1 })} MB</small>
+                    <button
+                      type="button"
+                      title={preview === sk.id ? 'Zastavit' : 'Přehrát ukázku'}
+                      onClick={() => {
+                        halt();
+                        if (preview === sk.id && music.playing) {
+                          music.fadeOut(500);
+                          setPreview(null);
+                          return;
+                        }
+                        music.select(sk);
+                        setPreview(sk.id);
+                        void music.start(intro.volume);
+                      }}
+                    >
+                      {preview === sk.id && music.playing ? '⏹' : '▶'}
+                    </button>
+                    <button
+                      type="button"
+                      title="Smazat skladbu"
+                      onClick={() => {
+                        if (!window.confirm(`Smazat skladbu „${sk.name}“?`)) return;
+                        music.forget(sk.id);
+                        void deleteSkladba(sk.id)
+                          .then(() => setSkladby(skladbyRef.current.filter((x) => x.id !== sk.id)))
+                          .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Smazání se nepovedlo.'));
+                      }}
+                    >
+                      🗑
+                    </button>
+                  </li>
+                ))}
+              </ul>
             ) : (
-              <small>Nahraj vlastní hudbu (MP3, M4A…, do 25 MB) – zahraje na začátku hlášení. Soubor zůstane jen na tvém počítači.</small>
+              <small>Nahraj vlastní hudbu (MP3, M4A…, do 25 MB, klidně víc skladeb najednou) – při každém hlášení zahraje jiná. Soubory zůstanou jen na tvém počítači.</small>
             )}
             <label className="jarvis-upload">
-              {introBusy ?? (introInfo ? 'Nahrát jinou' : 'Nahrát hudbu')}
+              {introBusy ?? (skladby.length ? '＋ Přidat skladby' : 'Nahrát hudbu')}
               <input
                 type="file"
                 accept="audio/*"
+                multiple
                 onChange={(e) => {
-                  const f = e.target.files?.[0];
+                  const files = [...(e.target.files ?? [])];
                   e.target.value = '';
-                  if (!f) return;
-                  setIntroBusy('Nahrávám…');
-                  music.reset();
-                  uploadIntro(f)
-                    .then((info) => {
-                      introInfoRef.current = info;
-                      setIntroInfo(info);
-                      setError(null);
-                    })
-                    .catch((err: unknown) => setError(err instanceof Error ? err.message : 'Nahrání se nepovedlo.'))
-                    .finally(() => setIntroBusy(null));
+                  if (!files.length) return;
+                  setError(null);
+                  void (async () => {
+                    const errors: string[] = [];
+                    let list = skladbyRef.current;
+                    for (const [i, file] of files.entries()) {
+                      setIntroBusy(files.length > 1 ? `Nahrávám ${i + 1}/${files.length}…` : 'Nahrávám…');
+                      try {
+                        list = [...list, await uploadSkladba(file)];
+                        setSkladby(list);
+                      } catch (err) {
+                        errors.push(err instanceof Error ? err.message : file.name);
+                      }
+                    }
+                    setIntroBusy(null);
+                    if (errors.length) setError(errors.join(' · '));
+                  })();
                 }}
               />
             </label>
-            {introInfo && (
+            {skladby.length > 0 && (
               <>
+                {skladby.length > 1 && (
+                  <div className="jarvis-seg" role="group" aria-label="Pořadí skladeb">
+                    <button type="button" className={intro.mode === 'nahodne' ? 'active' : ''} onClick={() => setIntro((s) => ({ ...s, mode: 'nahodne' }))}>
+                      🔀 Náhodně
+                    </button>
+                    <button type="button" className={intro.mode === 'poradi' ? 'active' : ''} onClick={() => setIntro((s) => ({ ...s, mode: 'poradi' }))}>
+                      🔁 Popořadě
+                    </button>
+                  </div>
+                )}
                 <label className="jarvis-check">
                   <input type="checkbox" checked={intro.on} onChange={(e) => setIntro((s) => ({ ...s, on: e.target.checked }))} />
-                  Pouštět na začátku hlášení
+                  Pouštět při hlášení
                 </label>
                 <label>
                   Naplno {intro.seconds} s, pak ztlumit pod hlas
