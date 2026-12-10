@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { addTileApi, deleteTileApi, fetchTiles, launch, onServerPc, resetTilesApi, type Tile } from '../api';
 import { DEFAULT_TILES } from '../world/tiles';
+import { ObrazovkaPanel } from './ObrazovkaPanel';
 
 const COLORS = ['#ff2b2b', '#1ed760', '#4f8ef7', '#e1306c', '#f5b83d', '#8a7dff', '#22c3c9', '#ff7a1a'];
 
@@ -113,6 +114,7 @@ export function KlikPanel({ serverOnline }: { serverOnline: boolean }) {
           {editing && <button onClick={() => void resetTilesApi().then((r) => setTiles(r.tiles))}>↺ Výchozí sada</button>}
         </div>
       )}
+      <ObrazovkaPanel serverOnline={serverOnline} />
     </div>
   );
 }
