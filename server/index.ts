@@ -809,7 +809,7 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
         // odkaz od agenta: když píšeš z počítače, rovnou se otevře v prohlížeči
         if (a.kind === 'link' && isLocal(req)) {
           try {
-            openOnPc(a.url);
+            openOnPc(a.url, a.title);
           } catch (err) {
             console.warn('[klik]', err);
           }

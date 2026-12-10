@@ -27,6 +27,7 @@ export const AGENTS: AgentDef[] = [
       { name: 'Společná paměť', description: 'Co si tým pamatuje o tobě, tvých zvyklostech a projektech', status: 'connected' },
       { name: 'Notifikace', description: 'Upozornění do telefonu', status: 'planned' },
       { name: 'Hlas (Jarvis)', description: 'Mluvené hlášení (počasí, zprávy, program) a hlasový rozhovor – tlačítko Jarvis nahoře', status: 'connected' },
+      { name: 'Okna na počítači', description: 'Na tvůj pokyn přesune okno na první/druhý monitor, maximalizuje, dá na celou obrazovku, minimalizuje nebo zavře (Windows)', status: 'connected' },
       { name: 'Telefonní hovory (Jarvis)', description: 'Zavolá ti, když je něco důležitého', status: 'planned' },
     ],
     idleLines: ['Co dnes vyřešíme?', 'Všichni na místech!', 'Jarvis mód: brzy…', 'Kávu, šéfe?'],
