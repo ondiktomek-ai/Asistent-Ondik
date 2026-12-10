@@ -54,6 +54,8 @@ import { deletePoster, getPoster, listPosters } from './lexa.ts';
 import { getSpend } from './usage.ts';
 import { localVersion, startUpdateNow, updateStatus } from './update.ts';
 import { addTile, deleteTile, listTiles, openOnPc, resetTiles, safeUrl } from './klik.ts';
+import { jeStopAkci } from '../src/jarvis/stopAkci.ts';
+import { akceZPanelu,stavObrazovky, ulozitNastaveni as ulozitObrazovku, zastavitVse as zastavitObrazovku } from './obrazovka.ts';
 import { getBriefing, prepareBriefing, voiceContext } from './jarvis.ts';
 import { activeTasks, addMemory, deleteMemory, listMemory, teamLog, type MemoryKind } from './team.ts';
 import { addIdea, deleteIdea, getReport, listIdeas, startMaintenance, updateIdea } from './bit.ts';
@@ -532,6 +534,35 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     }
   }
 
+  // --- Ovládání obrazovky (přepínač, tlačítka, log, STOP) ---
+  if (url.pathname === '/api/obrazovka' && req.method === 'GET') return json(res, 200, await stavObrazovky());
+  // STOP jde odkudkoli (i z telefonu) – zastavit se má vždycky dát
+  if (url.pathname === '/api/obrazovka/stop' && req.method === 'POST') {
+    await zastavitObrazovku(isLocal(req) ? 'tlačítko / hlas „stop“' : 'stop z telefonu');
+    return json(res, 200, await stavObrazovky());
+  }
+  if (url.pathname === '/api/obrazovka/nastaveni' && req.method === 'POST') {
+    try {
+      const b = (await readBody(req)) as { zapnuto?: unknown; monitor?: unknown };
+      // zapnout ovládání jde jen přímo na počítači (vypnout odkudkoli)
+      if (b.zapnuto === true && !isLocal(req)) return json(res, 403, { error: 'Zapnout ovládání obrazovky jde jen přímo na počítači.' });
+      await ulozitObrazovku({ zapnuto: typeof b.zapnuto === 'boolean' ? b.zapnuto : undefined, monitor: b.monitor === 1 || b.monitor === 2 ? b.monitor : undefined });
+      return json(res, 200, await stavObrazovky());
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+  if (url.pathname === '/api/obrazovka/akce' && req.method === 'POST') {
+    if (!isLocal(req)) return json(res, 403, { error: 'Ovládat obrazovku tlačítky jde jen přímo na počítači.' });
+    try {
+      const b = (await readBody(req)) as { akce?: unknown };
+      const r = await akceZPanelu(String(b.akce ?? ''));
+      return json(res, 200, { zprava: r.text, ...(r.snimek ? { snimek: r.snimek } : {}) });
+    } catch (err) {
+      return json(res, 400, { error: errorMessage(err) });
+    }
+  }
+
   // --- Jarvis: vlastní úvodní hudba (soubor uživatele, zůstává jen na tomto počítači) ---
   // --- Jarvis: hudba na pozadí (seznam skladeb) ---
   if (url.pathname === '/api/jarvis/hudba') {
@@ -789,6 +820,11 @@ async function handleApi(req: IncomingMessage, res: ServerResponse, url: URL) {
     return json(res, 400, { error: errorMessage(err) });
   }
   if (!text) return json(res, 400, { error: 'Prázdná zpráva.' });
+  // „stop“, zatímco Ondik ještě pracuje: akce na obrazovce zastavit hned
+  if (agentId === 'ondik' && isBusy(agentId) && jeStopAkci(text)) {
+    await zastavitObrazovku('stop ve zprávě');
+    return json(res, 409, { error: 'Zastavil jsem všechny akce na obrazovce.' });
+  }
   if (isBusy(agentId)) return json(res, 409, { error: `${CHAT_AGENTS[agentId].name} ještě odpovídá na předchozí zprávu.` });
 
   // Odpověď streamujeme jako Server-Sent Events.

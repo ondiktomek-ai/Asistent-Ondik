@@ -28,6 +28,7 @@ export const AGENTS: AgentDef[] = [
       { name: 'Notifikace', description: 'Upozornění do telefonu', status: 'planned' },
       { name: 'Hlas (Jarvis)', description: 'Mluvené hlášení (počasí, zprávy, program) a hlasový rozhovor – tlačítko Jarvis nahoře', status: 'connected' },
       { name: 'Okna na počítači', description: 'Na tvůj pokyn přesune okno na první/druhý monitor, maximalizuje, dá na celou obrazovku, minimalizuje nebo zavře (Windows)', status: 'connected' },
+      { name: 'Ovládání obrazovky', description: 'Na tvůj pokyn snímek zvoleného monitoru a jednoduché akce podle něj (klik, posun, hlasitost, pauza, zpět, hledání). Zapíná se přepínačem u Klika, „stop“ vše zastaví, citlivé akce se ptají', status: 'connected' },
       { name: 'Telefonní hovory (Jarvis)', description: 'Zavolá ti, když je něco důležitého', status: 'planned' },
     ],
     idleLines: ['Co dnes vyřešíme?', 'Všichni na místech!', 'Jarvis mód: brzy…', 'Kávu, šéfe?'],
@@ -170,6 +171,7 @@ export const AGENTS: AgentDef[] = [
     tools: [
       { name: 'Spouštěč', description: 'YouTube, Spotify, Google, Instagram, Gmail, Mapy.cz + vlastní', status: 'connected' },
       { name: 'Hledání', description: 'Rovnou vyhledá na vybrané službě', status: 'connected' },
+      { name: 'Ovládání obrazovky', description: 'Přepínač, tlačítka (snímek, posun, hlasitost, pauza…), STOP a log akcí – pod dlaždicemi ve Spouštěči', status: 'connected' },
     ],
     idleLines: ['Popcorn je hotový! 🍿', 'Co pustíme?', 'Spotify, nebo YouTube?', '▶️ Play!', 'Hlasitost na max!'],
   },

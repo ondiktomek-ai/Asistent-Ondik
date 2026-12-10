@@ -3659,6 +3659,122 @@ button {
   cursor: pointer;
 }
 
+/* --- Klik: ovládání obrazovky --- */
+.obrazovka {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin-top: 6px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.obrazovka .hint,
+.obrazovka .error {
+  margin: 0;
+}
+
+.obrazovka-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.obrazovka-head h3 {
+  margin: 0;
+}
+
+.obrazovka-prepinac {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.obrazovka-radek,
+.obrazovka-tlacitka {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+.obrazovka-radek button,
+.obrazovka-tlacitka button,
+.obrazovka-snimek button {
+  padding: 6px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: transparent;
+  color: inherit;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.obrazovka-radek button.active {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.obrazovka-radek button:disabled,
+.obrazovka-tlacitka button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+.obrazovka-radek .obrazovka-stop {
+  margin-left: auto;
+  background: #d93636;
+  border-color: #d93636;
+  color: #fff;
+  font-weight: 700;
+}
+
+.obrazovka-snimek {
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  align-items: flex-start;
+}
+
+.obrazovka-snimek img {
+  width: 100%;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+}
+
+.obrazovka-log summary {
+  cursor: pointer;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+
+.obrazovka-log ul {
+  list-style: none;
+  margin: 6px 0 0;
+  padding: 0;
+  max-height: 240px;
+  overflow: auto;
+  font-size: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.obrazovka-log .v-chyba,
+.obrazovka-log .v-zamitnuto {
+  color: #e07a5f;
+}
+
+.obrazovka-cas {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
 /* --- Jarvis: úvodní hudba v nastavení --- */
 .jarvis-intro {
   display: flex;

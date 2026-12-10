@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { createBriefing, launch, onServerPc, otevritDokument, sendMessage, type Briefing, type BriefingSegment, type ChatAttachment, type SegmentKind } from '../api';
+import { jeStopAkci } from './stopAkci';
+import { createBriefing, launch, onServerPc, otevritDokument, sendMessage, zastavitObrazovku, type Briefing, type BriefingSegment, type ChatAttachment, type SegmentKind } from '../api';
 import { JarvisOrb, type OrbState } from './JarvisOrb';
 import { BootLog, Corners, HudSide, RingText, type JarvisTelemetry } from './JarvisHud';
 import { BriefingStage } from './BriefingStage';
@@ -259,6 +260,23 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       const id = run.current;
       conversation.current = true;
       silence.current = 0;
+      if (jeStopAkci(question)) {
+        // „stop“ → okamžitě zastavit všechny akce na obrazovce (rozpracovanou odpověď už zrušil halt)
+        conversation.current = false;
+        setToolLabel(null);
+        const said = 'Zastaveno. Na obrazovce už nic nedělám.';
+        setSubtitle({ text: said, progress: 0, who: 'jarvis' });
+        setPhase('speaking');
+        try {
+          await zastavitObrazovku();
+        } catch {
+          if (id === run.current) setError('Server se nepodařilo zastavit – zmáčkněte STOP u Klika.');
+        }
+        pamatovat(said);
+        await speaker.say(said, (f) => id === run.current && setSubtitle({ text: said, progress: f, who: 'jarvis' }));
+        if (id === run.current) setPhase('idle');
+        return;
+      }
       if (isThanks(question)) {
         // „díky“ → krátká odpověď a konec poslouchání (Jarvis zůstane otevřený)
         conversation.current = false;
@@ -516,6 +534,40 @@ export function JarvisOverlay({ serverOnline, onClose, onPhase, onOpenResearch, 
       alive = false;
       // když uživatel skočil do řeči, poslech převzal hlavní tok – neukončovat ho
       if (!barged) stop(true);
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, bargeOn]);
+
+  // ------------------------------------------------------------ „stop“ i během přemýšlení
+  // Zatímco Jarvis pracuje (třeba kliká na obrazovce), potichu poslouchá jen povel „stop“.
+  useEffect(() => {
+    if (phase !== 'thinking' || !bargeOn) return;
+    let alive = true;
+    let stop: (hard?: boolean) => void = () => {};
+    const kolo = () => {
+      if (!alive) return;
+      stop = listen(
+        {
+          onInterim: () => {},
+          onFinal: (t) => {
+            if (!alive) return;
+            if (jeStopAkci(t)) {
+              alive = false;
+              void ask(t);
+            } else setTimeout(kolo, 100);
+          },
+          onNothing: (err) => {
+            if (alive && !err) setTimeout(kolo, 150);
+          },
+        },
+        mic,
+        { meter: false },
+      );
+    };
+    kolo();
+    return () => {
+      alive = false;
+      stop(true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [phase, bargeOn]);

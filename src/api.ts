@@ -400,7 +400,30 @@ export function launch(url: string): void {
   request<{ ok: true }>('/api/klik/open', jsonInit('POST', { url })).catch(() => window.open(url, '_blank', 'noopener'));
 }
 
-export const startUpdate = () => request<{ ok: true }>('/api/update', { method: 'POST' });
+// --- Ovládání obrazovky ---
+
+export interface ZaznamObrazovky {
+  at: string;
+  akce: string;
+  zdroj: string;
+  vysledek: 'ok' | 'chyba' | 'ceka' | 'zamitnuto' | 'stop' | 'nastaveni';
+  zprava: string;
+  popis?: string;
+}
+export interface StavObrazovky {
+  zapnuto: boolean;
+  monitor: 1 | 2;
+  /** kolik citlivých akcí čeká na potvrzení */
+  cekajici: number;
+  log: ZaznamObrazovky[];
+}
+export const fetchObrazovka = () => request<StavObrazovky>('/api/obrazovka');
+export const nastavitObrazovku = (z: { zapnuto?: boolean; monitor?: 1 | 2 }) => request<StavObrazovky>('/api/obrazovka/nastaveni', jsonInit('POST', z));
+export const akceObrazovky = (akce: string) => request<{ zprava: string; snimek?: string }>('/api/obrazovka/akce', jsonInit('POST', { akce }));
+/** STOP – okamžitě zastaví všechny akce na obrazovce. */
+export const zastavitObrazovku = () => request<StavObrazovky>('/api/obrazovka/stop', { method: 'POST' });
+
+export const startUpdate =() => request<{ ok: true }>('/api/update', { method: 'POST' });
 
 // --- Kasa: účty, faktury, zákazníci ---
 
