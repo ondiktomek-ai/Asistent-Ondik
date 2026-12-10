@@ -58,9 +58,17 @@ export async function resetTiles(): Promise<Tile[]> {
   return DEFAULT_TILES;
 }
 
+/** Naposledy otevřený odkaz na počítači – podle něj Ondik najde okno prohlížeče („dej tu Novu na druhý monitor“). */
+let posledni: { url: string; title: string; at: string } | null = null;
+
+export function posledniOdkaz() {
+  return posledni;
+}
+
 /** Otevře adresu ve výchozím prohlížeči počítače, na kterém běží server. Bez shellu (žádné problémy s & v adrese). */
-export function openOnPc(url: string): void {
+export function openOnPc(url: string, title?: string): void {
   const safe = safeUrl(url);
+  posledni = { url: safe, title: title?.trim() || new URL(safe).hostname.replace(/^www\./, ''), at: new Date().toISOString() };
   const [cmd, args] =
     process.platform === 'win32' ? ['rundll32', ['url.dll,FileProtocolHandler', safe]] : process.platform === 'darwin' ? ['open', [safe]] : ['xdg-open', [safe]];
   const child = spawn(cmd, args as string[], { detached: true, stdio: 'ignore', windowsHide: true });
